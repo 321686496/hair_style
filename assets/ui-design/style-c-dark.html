@@ -1,0 +1,40 @@
+﻿<!doctype html>
+<meta charset="utf-8">
+<title>型迹 StyleTrace — Style C</title>
+<style>
+  :root{--ink:#101418;--fog:#F4F1EB;--green:#1F7A5C;--soft:#D7EAE1;--gray:#8A8F94;}
+  *{margin:0;padding:0;box-sizing:border-box;}
+  body{min-height:100vh;background:radial-gradient(circle at 20% 10%,#232A32,#101418 45%,#0B0E11);color:var(--fog);font-family:Manrope,'Source Han Sans SC',sans-serif;padding:72px;}
+  .frame{max-width:1320px;margin:0 auto;border:1px solid rgba(244,241,235,.12);border-radius:36px;padding:56px;background:linear-gradient(145deg,rgba(244,241,235,.06),rgba(244,241,235,.01));box-shadow:0 30px 100px rgba(0,0,0,.45);}
+  .top{display:flex;align-items:center;justify-content:space-between;}
+  .brand{height:38px;}
+  .nav{display:flex;gap:28px;color:rgba(244,241,235,.62);font-size:14px;}
+  .nav span:first-child{color:var(--fog);}
+  .hero{margin-top:88px;display:grid;grid-template-columns:1.1fr .9fr;gap:72px;align-items:center;}
+  .eyebrow{color:#7FD9B8;font-size:13px;letter-spacing:.3em;text-transform:uppercase;}
+  h1{font-size:76px;line-height:1.05;letter-spacing:-.03em;margin-top:20px;}
+  .lead{color:rgba(244,241,235,.66);font-size:17px;line-height:1.8;margin-top:28px;max-width:460px;}
+  .actions{display:flex;gap:16px;margin-top:42px;}
+  .btn{padding:18px 34px;border-radius:999px;font-size:14px;letter-spacing:.06em;}
+  .btn.primary{background:var(--green);color:#fff;}
+  .btn.ghost{border:1px solid rgba(244,241,235,.24);color:var(--fog);}
+  .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:24px;margin-top:24px;}
+  .card{background:rgba(244,241,235,.05);border:1px solid rgba(244,241,235,.1);border-radius:28px;padding:18px;box-shadow:inset 0 1px 0 rgba(255,255,255,.08);}
+  .image{height:240px;border-radius:20px;background:linear-gradient(145deg,rgba(215,234,225,.28),rgba(31,122,92,.24));}
+  .card h3{font-size:19px;margin-top:20px;}
+  .card p{color:rgba(244,241,235,.58);font-size:13px;margin-top:10px;line-height:1.6;}
+  .trace{display:flex;align-items:center;gap:10px;margin-top:18px;color:#7FD9B8;font-size:12px;font-weight:700;}
+</style>
+<body>
+<div class="frame">
+  <div class="top"><img class="brand" src="../logo/styletrace-logo-light.svg"><nav class="nav"><span>首页</span><span>发型库</span><span>教程</span><span>打卡</span><span>我的</span></nav></div>
+  <div class="hero">
+    <div><div class="eyebrow">StyleTrace</div><h1>在暗色里<br>看清发型轮廓</h1><p class="lead">适合夜间浏览与沉浸式灵感收集。用清晰的层级和绿色轨迹标记，把教程与打卡记录串联起来。</p><div class="actions"><span class="btn primary">开始探索</span><span class="btn ghost">查看打卡</span></div></div>
+    <div class="cards">
+      <div class="card"><div class="image"></div><h3>复古油头</h3><p>4 个步骤 · 6 分钟</p><div class="trace">已完成 3 次</div></div>
+      <div class="card"><div class="image"></div><h3>法式慵懒卷</h3><p>7 个步骤 · 16 分钟</p><div class="trace">已收藏</div></div>
+      <div class="card"><div class="image"></div><h3>锁骨外翻</h3><p>5 个步骤 · 11 分钟</p><div class="trace">有打卡记录</div></div>
+    </div>
+  </div>
+</div>
+</body>

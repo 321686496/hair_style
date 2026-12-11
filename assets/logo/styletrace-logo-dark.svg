@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 88" fill="none">
+  <g>
+    <rect x="0" y="14" width="60" height="60" rx="18" fill="#101418"/>
+    <path d="M12 58C19 56.5 25 53 29 46.5C33 40 37 34 42 29.5C46.8 25.4 52 24 57 24.7" stroke="#F4F1EB" stroke-width="6" stroke-linecap="round"/>
+    <circle cx="57" cy="24.7" r="6.5" fill="#D7EAE1"/>
+    <text x="80" y="43" font-family="Inter, 'HarmonyOS Sans SC', 'Source Han Sans SC', sans-serif" font-size="31" font-weight="600" letter-spacing="3" fill="#F4F1EB">型迹</text>
+    <text x="81" y="66" font-family="Inter, 'HarmonyOS Sans SC', 'Source Han Sans SC', sans-serif" font-size="15" font-weight="500" letter-spacing="4.6" fill="#8A8F94">STYLETRACE</text>
+  </g>
+</svg>

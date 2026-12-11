@@ -1,0 +1,128 @@
+﻿<!doctype html>
+<meta charset="utf-8">
+<title>型迹 StyleTrace — Style C 完整原型</title>
+<style>
+  :root{--ink:#101418;--fog:#F4F1EB;--green:#1F7A5C;--soft:#D7EAE1;--gray:#8A8F94;--mint:#7FD9B8;}
+  *{margin:0;padding:0;box-sizing:border-box;}
+  body{background:#0B0E11;color:var(--fog);font-family:Manrope,"Source Han Sans SC",sans-serif;padding:64px;display:flex;gap:48px;justify-content:center;flex-wrap:wrap;}
+  .phone{width:390px;height:844px;background:linear-gradient(145deg,#161B20,#0B0E11);border-radius:48px;padding:28px 24px 100px;box-shadow:0 40px 120px rgba(0,0,0,.5);overflow:hidden;position:relative;display:flex;flex-direction:column;border:1px solid rgba(244,241,235,.08);}
+  .status{display:flex;justify-content:space-between;color:rgba(244,241,235,.55);font-size:13px;font-weight:600;}
+  .head{margin-top:26px;display:flex;align-items:center;justify-content:space-between;}
+  h1{font-size:34px;letter-spacing:-.02em;line-height:1.1;}
+  .avatar{width:44px;height:44px;border-radius:50%;background:linear-gradient(135deg,var(--green),var(--mint));}
+  .search{margin-top:22px;height:52px;background:rgba(244,241,235,.06);border:1px solid rgba(244,241,235,.08);border-radius:18px;display:flex;align-items:center;padding:0 18px;color:rgba(244,241,235,.55);font-size:14px;}
+  .chips{display:flex;gap:10px;margin-top:18px;overflow:hidden;}
+  .chip{padding:10px 18px;border-radius:999px;background:rgba(244,241,235,.06);color:rgba(244,241,235,.6);font-size:13px;white-space:nowrap;}
+  .chip.active{background:var(--green);color:#fff;}
+  .section{margin-top:28px;display:flex;justify-content:space-between;align-items:baseline;}
+  .section h2{font-size:21px;letter-spacing:-.01em;}
+  .section span{color:var(--mint);font-size:13px;font-weight:700;}
+  .list{margin-top:18px;display:grid;gap:18px;}
+  .item{display:grid;grid-template-columns:92px 1fr;gap:16px;background:rgba(244,241,235,.05);border:1px solid rgba(244,241,235,.08);border-radius:24px;padding:14px;}
+  .thumb{width:92px;height:92px;border-radius:18px;background:linear-gradient(145deg,rgba(215,234,225,.28),rgba(31,122,92,.24));}
+  .item h3{font-size:17px;}
+  .meta{margin-top:8px;color:rgba(244,241,235,.55);font-size:12px;line-height:1.7;}
+  .tag{display:inline-flex;margin-top:10px;padding:6px 10px;border-radius:999px;background:rgba(127,217,184,.12);color:var(--mint);font-size:11px;font-weight:700;}
+  .hero-card{margin-top:26px;background:rgba(244,241,235,.05);border:1px solid rgba(244,241,235,.08);border-radius:28px;overflow:hidden;}
+  .hero-media{height:220px;background:linear-gradient(145deg,rgba(215,234,225,.28),rgba(31,122,92,.24));}
+  .hero-body{padding:22px;}
+  .hero-body h3{font-size:22px;}
+  .hero-body p{margin-top:10px;color:rgba(244,241,235,.55);font-size:13px;line-height:1.7;}
+  .actions{margin-top:18px;display:flex;gap:12px;}
+  .btn{flex:1;text-align:center;padding:16px;border-radius:18px;background:var(--green);color:#fff;font-size:14px;font-weight:700;}
+  .btn.ghost{background:transparent;border:1px solid rgba(244,241,235,.2);color:var(--fog);}
+  .step{margin-top:24px;background:rgba(244,241,235,.05);border:1px solid rgba(244,241,235,.08);border-radius:24px;padding:22px;}
+  .step .num{font-size:12px;font-weight:800;color:var(--mint);}
+  .step h3{margin-top:10px;font-size:21px;}
+  .step p{margin-top:10px;color:rgba(244,241,235,.55);font-size:13px;line-height:1.8;}
+  .progress{margin-top:20px;height:8px;background:rgba(244,241,235,.08);border-radius:999px;overflow:hidden;}
+  .progress i{display:block;height:100%;width:35%;background:var(--mint);}
+  .camera{margin-top:24px;height:260px;border-radius:28px;background:linear-gradient(145deg,rgba(215,234,225,.18),rgba(31,122,92,.18));display:grid;place-items:center;color:var(--fog);font-size:14px;font-weight:700;}
+  .field{margin-top:16px;background:rgba(244,241,235,.05);border:1px solid rgba(244,241,235,.08);border-radius:20px;padding:18px;color:rgba(244,241,235,.55);font-size:13px;}
+  .stats{margin-top:26px;display:grid;grid-template-columns:repeat(3,1fr);gap:12px;}
+  .stat{background:rgba(244,241,235,.05);border:1px solid rgba(244,241,235,.08);border-radius:22px;padding:18px;text-align:center;}
+  .stat b{display:block;font-size:24px;color:var(--mint);}
+  .stat span{display:block;margin-top:6px;color:rgba(244,241,235,.55);font-size:12px;}
+  .grid3{margin-top:20px;display:grid;grid-template-columns:repeat(3,1fr);gap:12px;}
+  .grid3 .thumb{width:100%;height:90px;border-radius:18px;}
+  .nav{position:absolute;left:24px;right:24px;bottom:28px;height:70px;background:rgba(16,20,24,.9);border:1px solid rgba(244,241,235,.08);border-radius:24px;display:grid;grid-template-columns:repeat(4,1fr);place-items:center;font-size:11px;color:rgba(244,241,235,.55);backdrop-filter:blur(18px);}
+  .nav b:nth-child(2){color:var(--mint);font-size:11px;}
+  .label{position:absolute;top:-44px;left:0;font-size:12px;letter-spacing:.2em;text-transform:uppercase;color:rgba(244,241,235,.4);}
+</style>
+<body>
+  <div class="phone"><div class="label">01 Discover</div>
+    <div class="status"><span>21:40</span><span>●●●</span></div>
+    <div class="head"><h1>今晚想<br>看什么发型？</h1><div class="avatar"></div></div>
+    <div class="search">搜索风格、长度或步骤关键词</div>
+    <div class="chips"><span class="chip active">灵感流</span><span class="chip">男生短发</span><span class="chip">女生卷发</span><span class="chip">夜间</span></div>
+    <div class="section"><h2>为你推荐</h2><span>筛选</span></div>
+    <div class="list">
+      <div class="item"><div class="thumb"></div><div><h3>复古纹理烫</h3><div class="meta">6 个步骤 · 18 分钟<br>适合硬发质 / 圆脸</div><span class="tag">已收藏</span></div></div>
+      <div class="item"><div class="thumb"></div><div><h3>法式外翻卷</h3><div class="meta">7 个步骤 · 16 分钟<br>适合中长发 / 通勤</div><span class="tag">可打卡</span></div></div>
+    </div>
+    <div class="nav"><b>首页</b><b>发型库</b><b>打卡</b><b>我的</b></div>
+  </div>
+
+  <div class="phone"><div class="label">02 Library</div>
+    <div class="status"><span>21:40</span><span>●●●</span></div>
+    <div class="head"><h1>发型库</h1><div class="avatar"></div></div>
+    <div class="search">搜索“圆脸”“通勤”“卷发”</div>
+    <div class="chips"><span class="chip active">全部</span><span class="chip">男生</span><span class="chip">女生</span><span class="chip">新收录</span></div>
+    <div class="section"><h2>热门发型</h2><span>128 款</span></div>
+    <div class="list">
+      <div class="item"><div class="thumb"></div><div><h3>清爽纹理短发</h3><div class="meta">5 个步骤 · 8 分钟<br>适合硬发质 / 圆脸</div><span class="tag">新手友好</span></div></div>
+      <div class="item"><div class="thumb"></div><div><h3>低马尾慵懒感</h3><div class="meta">6 个步骤 · 12 分钟<br>适合中长发 / 日常</div><span class="tag">可打卡</span></div></div>
+      <div class="item"><div class="thumb"></div><div><h3>复古油头</h3><div class="meta">6 个步骤 · 18 分钟<br>适合短发 / 正式</div><span class="tag">进阶</span></div></div>
+    </div>
+    <div class="nav"><b>首页</b><b>发型库</b><b>打卡</b><b>我的</b></div>
+  </div>
+
+  <div class="phone"><div class="label">03 Detail</div>
+    <div class="status"><span>21:40</span><span>●●●</span></div>
+    <div class="head"><h1>发型详情</h1><div class="avatar"></div></div>
+    <div class="hero-card"><div class="hero-media"></div><div class="hero-body"><h3>清爽纹理短发</h3><p>适合硬发质与圆脸。重点在于层次感与自然蓬松，不需要复杂工具。</p><div class="actions"><div class="btn">开始教程</div><div class="btn ghost">收藏</div></div></div></div>
+    <div class="section"><h2>相关信息</h2><span>3 次打卡</span></div>
+    <div class="list">
+      <div class="item"><div class="thumb"></div><div><h3>步骤数量</h3><div class="meta">6 个步骤 · 平均 8 分钟</div></div></div>
+      <div class="item"><div class="thumb"></div><div><h3>适合脸型</h3><div class="meta">圆脸 / 方脸 / 椭圆脸</div></div></div>
+    </div>
+    <div class="nav"><b>首页</b><b>发型库</b><b>打卡</b><b>我的</b></div>
+  </div>
+
+  <div class="phone"><div class="label">04 Tutorial</div>
+    <div class="status"><span>21:40</span><span>●●●</span></div>
+    <div class="head"><h1>步骤 2 / 6</h1><div class="avatar"></div></div>
+    <div class="hero-card"><div class="hero-media" style="height:240px;"></div><div class="hero-body"><div class="step" style="margin-top:0;box-shadow:none;padding:0;background:transparent;border:none;"><div class="num">STEP 02</div><h3>分区并预留顶部长度</h3><p>从耳后分成上下两区，顶部预留 6-8cm，用鸭嘴夹临时固定。</p><div class="progress"><i></i></div></div></div></div>
+    <div class="section"><h2>接下来</h2><span>自动播放</span></div>
+    <div class="list"><div class="item"><div class="thumb"></div><div><h3>吹出自然蓬松</h3><div class="meta">预计 90 秒</div></div></div></div>
+    <div class="nav"><b>首页</b><b>发型库</b><b>打卡</b><b>我的</b></div>
+  </div>
+
+  <div class="phone"><div class="label">05 Check-in</div>
+    <div class="status"><span>21:40</span><span>●●●</span></div>
+    <div class="head"><h1>今日打卡</h1><div class="avatar"></div></div>
+    <div class="camera">点击拍照 / 从相册选择</div>
+    <div class="field">关联发型：清爽纹理短发</div>
+    <div class="field">今天用了 8 分钟，蓬松度比上次更好。</div>
+    <div class="chips"><span class="chip active">满意</span><span class="chip">一般</span><span class="chip">想调整</span></div>
+    <div class="nav"><b>首页</b><b>发型库</b><b>打卡</b><b>我的</b></div>
+  </div>
+
+  <div class="phone"><div class="label">06 Profile</div>
+    <div class="status"><span>21:40</span><span>●●●</span></div>
+    <div class="head"><h1>我的轨迹</h1><div class="avatar"></div></div>
+    <div class="stats">
+      <div class="stat"><b>12</b><span>尝试次数</span></div>
+      <div class="stat"><b>6</b><span>常用发型</span></div>
+      <div class="stat"><b>5</b><span>连续打卡</span></div>
+    </div>
+    <div class="section"><h2>最近打卡</h2><span>查看全部</span></div>
+    <div class="grid3">
+      <div class="thumb"></div><div class="thumb"></div><div class="thumb"></div>
+      <div class="thumb"></div><div class="thumb"></div><div class="thumb"></div>
+    </div>
+    <div class="section"><h2>我的收藏</h2><span>18 款</span></div>
+    <div class="list"><div class="item"><div class="thumb"></div><div><h3>法式外翻卷</h3><div class="meta">最近一次 2 天前</div></div></div></div>
+    <div class="nav"><b>首页</b><b>发型库</b><b>打卡</b><b>我的</b></div>
+  </div>
+</body>

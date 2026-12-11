@@ -1,0 +1,37 @@
+<!doctype html>
+<meta charset=utf-8>
+<title>型迹 StyleTrace — Style A</title>
+<style>
+  :root{--ink:#101418;--fog:#F4F1EB;--green:#1F7A5C;--soft:#D7EAE1;--gray:#8A8F94;}
+  *{margin:0;padding:0;box-sizing:border-box;}
+  body{background:var(--fog);color:var(--ink);font-family:Manrope,'Source Han Sans SC',sans-serif;}
+  .wrap{max-width:1440px;margin:0 auto;padding:64px 96px;}
+  .top{display:flex;align-items:center;gap:24px;}
+  .top img{height:44px;}
+  .top nav{margin-left:auto;display:flex;gap:48px;font-size:15px;letter-spacing:.05em;}
+  .hero{display:grid;grid-template-columns:1fr 1fr;gap:96px;margin-top:96px;align-items:end;}
+  h1{font-size:80px;line-height:1.08;letter-spacing:-.03em;font-weight:800;}
+  .tag{font-size:13px;letter-spacing:.25em;text-transform:uppercase;color:var(--green);margin-bottom:24px;}
+  .lead{font-size:18px;color:var(--gray);max-width:420px;margin-top:24px;line-height:1.8;}
+  .cta{display:inline-flex;margin-top:40px;background:var(--ink);color:var(--fog);padding:20px 40px;border-radius:999px;font-size:15px;letter-spacing:.08em;}
+  .grid{margin-top:120px;display:grid;grid-template-columns:repeat(3,1fr);gap:48px;}
+  .card{background:#fff;border-radius:24px;overflow:hidden;box-shadow:0 12px 40px rgba(16,20,24,.06);}
+  .img{height:320px;background:linear-gradient(135deg,var(--soft),#fff);}
+  .card .info{padding:28px;}
+  .card h3{font-size:20px;}
+  .card p{font-size:13px;color:var(--gray);margin-top:12px;line-height:1.7;}
+  .foot{margin-top:120px;display:flex;justify-content:space-between;color:var(--gray);font-size:12px;letter-spacing:.1em;}
+</style>
+<body><div class=wrap>
+<div class=top><img src=../logo/styletrace-logo-dark.svg><nav><span>发型库</span><span>教程</span><span>打卡</span><span>我的</span></nav></div>
+<div class=hero>
+  <div><div class=tag>Find · Trace · Keep</div><h1>发型<br>就该<br>有迹可循</h1></div>
+  <div><p class=lead>把每一款发型变成可跟随的步骤，把每一次尝试变成值得回看的轨迹。</p><div class=cta>开始探索 →</div></div>
+</div>
+<div class=grid>
+  <div class=card><div class=img></div><div class=info><h3>低层次外翻</h3><p>适合中长发 · 6 个步骤 · 平均 15 分钟</p></div></div>
+  <div class=card><div class=img></div><div class=info><h3>复古纹理卷</h3><p>适合短发 · 5 个步骤 · 平均 10 分钟</p></div></div>
+  <div class=card><div class=img></div><div class=info><h3>慵懒波浪</h3><p>适合长发 · 7 个步骤 · 平均 18 分钟</p></div></div>
+</div>
+<div class=foot><span>型迹 StyleTrace</span><span>找到发型，留下轨迹</span></div>
+</div></body>
