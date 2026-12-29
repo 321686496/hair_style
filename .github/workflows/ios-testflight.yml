@@ -33,8 +33,8 @@ permissions:
 jobs:
   build-and-upload:
     name: Build & Upload to TestFlight
-    # macos-14 = Apple Silicon，预装 Xcode 15；Flutter 3.7.x 官方支持
-    runs-on: macos-14
+    # macos-14 镜像已于 2026-11-02 退役；macos-15 = Apple Silicon，预装 Xcode 16
+    runs-on: macos-15
     timeout-minutes: 60
 
     defaults:
