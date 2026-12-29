@@ -1,0 +1,48 @@
+# 构建产物 / 缓存（体积大且可重建，不要进仓库）
+build/
+app/build/
+**/.dart_tool/
+**/.flutter-plugins
+**/.flutter-plugins-dependencies
+**/Pods/
+**/DerivedData/
+**/*.xcarchive
+**/*.ipa
+app/ios/Flutter/Generated.xcconfig
+app/ios/Flutter/flutter_export_environment.sh
+app/ios/Flutter/ephemeral/
+
+# 本地/IDE 目录
+.workbuddy/
+.workbuddy-ai/
+.trae-html-share-packages/
+.screenshots/
+.idea/
+.vscode/
+*.iml
+*.log
+app/ohos/.appanalyzer/
+
+# 依赖与临时预览产物
+**/node_modules/
+tools/agc_legal/_preview/
+tools/icon-gen/_preview/
+
+# 证书与签名材料（绝对不要提交到仓库；CI 通过 Secrets + fastlane match 获取）
+certificate/
+*.p12
+*.p7b
+*.cer
+*.csr
+*.mobileprovision
+*.p8
+*.keystore
+*.jks
+
+# 交付物 / 临时
+deliverables/
+*.miora
+
+# OS
+.DS_Store
+Thumbs.db

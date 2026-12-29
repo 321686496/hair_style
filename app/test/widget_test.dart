@@ -8,11 +8,14 @@
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:styletrace/compliance/legal_content.dart';
 import 'package:styletrace/main.dart';
 
 void main() {
   testWidgets('onboarding smoke test', (WidgetTester tester) async {
-    SharedPreferences.setMockInitialValues(<String, Object>{});
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'styletrace.consentVersion': kLegalVersion,
+    });
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     await tester.pumpWidget(StyleTraceApp(prefs: prefs));
     await tester.pumpAndSettle();

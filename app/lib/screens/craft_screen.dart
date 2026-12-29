@@ -1,7 +1,8 @@
-import 'dart:async';
+﻿import 'dart:async';
 import 'dart:ui' show FontFeature;
 
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../craft_guides.dart';
 import '../fit_guides.dart';
@@ -11,12 +12,18 @@ import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/craft_visuals.dart';
 import 'checkin_screens.dart';
+import 'craft_flow_screen.dart';
 import 'fit_screens.dart';
 
 class HairstyleCraftScreen extends StatefulWidget {
-  const HairstyleCraftScreen({super.key, required this.hairstyleId});
+  const HairstyleCraftScreen({
+    super.key,
+    required this.hairstyleId,
+    this.initialStep = 0,
+  });
 
   final String hairstyleId;
+  final int initialStep;
 
   @override
   State<HairstyleCraftScreen> createState() => _HairstyleCraftScreenState();
@@ -24,189 +31,56 @@ class HairstyleCraftScreen extends StatefulWidget {
 
 class _HairstyleCraftScreenState extends State<HairstyleCraftScreen> {
   int _currentStep = 0;
+  bool _stepInitialized = false;
   final Set<int> _completed = <int>{};
   final Set<String> _stageChecks = <String>{};
-  Timer? _timer;
-  int _elapsed = 0;
-  bool _running = false;
 
   @override
-  void dispose() {
-    _timer?.cancel();
-    super.dispose();
-  }
-
-  void _resetTimer() {
-    _timer?.cancel();
-    _timer = null;
-    _elapsed = 0;
-    _running = false;
-  }
-
-  void _toggleTimer() {
-    if (_running) {
-      _timer?.cancel();
-      _timer = null;
-      setState(() => _running = false);
-      return;
-    }
-    setState(() => _running = true);
-    _timer = Timer.periodic(const Duration(seconds: 1), (Timer timer) {
-      if (!mounted) {
-        timer.cancel();
-        return;
-      }
-      setState(() => _elapsed++);
-    });
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_stepInitialized) return;
+    _stepInitialized = true;
+    final Hairstyle? hairstyle =
+        Provider.of<AppState>(context, listen: false).hairstyleById(
+      widget.hairstyleId,
+    );
+    if (hairstyle == null) return;
+    final int total = guideForHairstyle(hairstyle).steps.length;
+    int start = widget.initialStep;
+    if (start < 0) start = 0;
+    if (start >= total) start = total - 1;
+    _currentStep = start;
   }
 
   void _goToStep(int index) {
-    _resetTimer();
     setState(() => _currentStep = index);
   }
 
-  String _clock(int seconds) {
-    final int minutes = seconds ~/ 60;
-    final int rest = seconds % 60;
-    return '$minutes:${rest.toString().padLeft(2, '0')}';
-  }
-
-  void _showOverview(CraftGuide guide, Hairstyle hairstyle) {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Colors.transparent,
-      builder: (BuildContext sheetContext) {
-        final StyleTokens tokens = tokensFor(context.watchAppState.style);
-        return DraggableScrollableSheet(
-          expand: false,
-          initialChildSize: .9,
-          minChildSize: .55,
-          maxChildSize: .96,
-          builder: (BuildContext context, ScrollController controller) {
-            return Container(
-              decoration: BoxDecoration(
-                color: tokens.background,
-                borderRadius:
-                    const BorderRadius.vertical(top: Radius.circular(22)),
-              ),
-              child: Column(
-                children: <Widget>[
-                  const SizedBox(height: 8),
-                  Container(
-                    width: 42,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: tokens.outline,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(18, 16, 18, 12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Row(
-                          children: <Widget>[
-                            Expanded(
-                              child: Text(
-                                '完整制作流程图',
-                                style: TextStyle(
-                                  fontSize: 20,
-                                  fontWeight: FontWeight.w900,
-                                  color: tokens.textPrimary,
-                                ),
-                              ),
-                            ),
-                            IconButton(
-                              onPressed: () => Navigator.of(sheetContext).pop(),
-                              icon: const Icon(Icons.close),
-                            ),
-                          ],
-                        ),
-                        Text(
-                          '${hairstyle.name} · ${guide.title}',
-                          style: TextStyle(color: tokens.textSecondary),
-                        ),
-                        const SizedBox(height: 10),
-                        CraftPhaseRail(
-                            guide: guide,
-                            activePhase: guide.steps[_currentStep].phase),
-                        const SizedBox(height: 10),
-                        Container(
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: tokens.card,
-                            borderRadius: BorderRadius.circular(tokens.radius),
-                            border: Border.all(color: tokens.outline),
-                          ),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: <Widget>[
-                              Icon(Icons.call_split,
-                                  size: 16, color: tokens.primary),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  '每一步都是“准备 → 执行 → 检查 → 分支”。检查不通过时留在本步补救，不直接进入下一步。',
-                                  style: TextStyle(
-                                    color: tokens.textSecondary,
-                                    fontSize: 11.5,
-                                    height: 1.45,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Expanded(
-                    child: ListView(
-                      controller: controller,
-                      padding: const EdgeInsets.fromLTRB(18, 0, 18, 26),
-                      children: <Widget>[
-                        _FlowStartNode(tokens: tokens),
-                        ...guide.steps.asMap().entries.map(
-                              (MapEntry<int, CraftStep> entry) => _FlowStepNode(
-                                index: entry.key,
-                                step: entry.value,
-                                current: entry.key == _currentStep,
-                                completed: _completed.contains(entry.key),
-                                last: entry.key == guide.steps.length - 1,
-                                tokens: tokens,
-                                onTap: () {
-                                  _goToStep(entry.key);
-                                  Navigator.of(sheetContext).pop();
-                                },
-                              ),
-                            ),
-                        _FlowEndNode(tokens: tokens),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            );
-          },
-        );
-      },
+  Future<void> _showOverview(CraftGuide guide, Hairstyle hairstyle) async {
+    final int? step = await Navigator.of(context).push<int>(
+      MaterialPageRoute<int>(
+        builder: (_) => CraftFlowScreen(
+          hairstyleId: hairstyle.id,
+          initialStep: _currentStep,
+        ),
+      ),
     );
+    if (!mounted || step == null) return;
+    _goToStep(step);
   }
 
   @override
   Widget build(BuildContext context) {
-    final AppState state = context.watchAppState;
-    final Hairstyle? hairstyle = state.hairstyleById(widget.hairstyleId);
+    final Hairstyle? hairstyle = context.select<AppState, Hairstyle?>(
+      (AppState state) => state.hairstyleById(widget.hairstyleId),
+    );
     if (hairstyle == null) {
       return const AppScaffold(
         title: '制作流程',
         body: Center(child: Text('未找到发型')),
       );
     }
-    final StyleTokens tokens = tokensFor(state.style);
+    final StyleTokens tokens = tokensFor(context.watchStyle);
     final CraftGuide guide = guideForHairstyle(hairstyle);
     final CraftStep step = guide.steps[_currentStep];
     final bool isLast = _currentStep == guide.steps.length - 1;
@@ -244,40 +118,11 @@ class _HairstyleCraftScreenState extends State<HairstyleCraftScreen> {
                     tokens: tokens,
                   ),
                   const SizedBox(height: 12),
-                  Container(
-                    padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
-                    decoration: BoxDecoration(
-                      color: tokens.card,
-                      borderRadius: BorderRadius.circular(tokens.radius),
-                      border: Border.all(color: tokens.outline),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        CraftPhaseRail(guide: guide, activePhase: step.phase),
-                        const SizedBox(height: 10),
-                        Text(
-                          craftPhaseHint(step.phase),
-                          style: TextStyle(
-                            color: tokens.textSecondary,
-                            fontSize: 11,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  CraftMiniFlow(step: step),
-                  const SizedBox(height: 12),
-                  CraftDiagramView(step: step, colors: hairstyle.colors),
-                  const SizedBox(height: 8),
-                  Text(
-                    step.diagramNote,
-                    style: TextStyle(
-                      color: tokens.textSecondary,
-                      fontSize: 11.5,
-                      height: 1.5,
-                    ),
+                  _ImmersiveDiagramEntry(
+                    step: step,
+                    index: _currentStep,
+                    total: guide.steps.length,
+                    onTap: () => _showOverview(guide, hairstyle),
                   ),
                   const SizedBox(height: 16),
                   CraftStepBadge(step: step, index: _currentStep),
@@ -349,16 +194,11 @@ class _HairstyleCraftScreenState extends State<HairstyleCraftScreen> {
                   _RescueBlock(step: step, tokens: tokens),
                   const SizedBox(height: 10),
                   _StepTimerCard(
-                    elapsed: _elapsed,
+                    // 每一步一个独立计时器实例，切步骤自动归零；
+                    // 每秒只重建计时卡，不再重绘整页流程图。
+                    key: ValueKey<int>(_currentStep),
                     target: step.seconds,
-                    running: _running,
                     tokens: tokens,
-                    onToggle: _toggleTimer,
-                    onReset: () {
-                      _resetTimer();
-                      setState(() {});
-                    },
-                    format: _clock,
                   ),
                   const SizedBox(height: 10),
                   _PhaseDetailCard(
@@ -497,8 +337,8 @@ class _CraftHero extends StatelessWidget {
           Text(
             'MAKE · ${guide.steps.length} STEPS',
             style: const TextStyle(
-              color: Colors.white70,
-              fontSize: 10,
+              color: Color(0xE6FFFFFF),
+              fontSize: 11,
               fontWeight: FontWeight.w800,
               letterSpacing: 1.4,
             ),
@@ -516,7 +356,7 @@ class _CraftHero extends StatelessWidget {
           const SizedBox(height: 4),
           Text(
             guide.title,
-            style: const TextStyle(color: Colors.white70, fontSize: 12.5),
+            style: const TextStyle(color: Color(0xE6FFFFFF), fontSize: 12.5),
           ),
           const SizedBox(height: 12),
           Wrap(
@@ -557,7 +397,7 @@ class _CraftHero extends StatelessWidget {
           const SizedBox(height: 6),
           Text(
             '已完成 $completed 步 · 当前为第 ${currentStep + 1} 步',
-            style: const TextStyle(color: Colors.white70, fontSize: 10.5),
+            style: const TextStyle(color: Color(0xE6FFFFFF), fontSize: 10.5),
           ),
         ],
       ),
@@ -581,7 +421,7 @@ class _CraftHero extends StatelessWidget {
             text,
             style: const TextStyle(
               color: Colors.white,
-              fontSize: 10,
+              fontSize: 11,
               fontWeight: FontWeight.w700,
             ),
           ),
@@ -657,7 +497,7 @@ class _CheckpointBlock extends StatelessWidget {
     return _DetailBlock(
       icon: Icons.rule,
       label: '通过标准 · 满足后再下一步',
-      tint: const Color(0xFF2E7D5B),
+      tint: const Color(0xFF1F7A5C),
       tokens: tokens,
       child: Text(
         step.checkpoint,
@@ -683,7 +523,7 @@ class _RescueBlock extends StatelessWidget {
     return _DetailBlock(
       icon: Icons.alt_route,
       label: '没通过怎么办 · 留在本步补救',
-      tint: const Color(0xFFB46A2E),
+      tint: const Color(0xFF9C5A20),
       tokens: tokens,
       child: Text(
         step.rescue,
@@ -697,249 +537,69 @@ class _RescueBlock extends StatelessWidget {
   }
 }
 
-class _FlowStartNode extends StatelessWidget {
-  const _FlowStartNode({required this.tokens});
-
-  final StyleTokens tokens;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: <Widget>[
-        Container(
-          width: 28,
-          height: 28,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: tokens.textPrimary,
-            shape: BoxShape.circle,
-          ),
-          child: Icon(Icons.play_arrow, size: 16, color: tokens.background),
-        ),
-        const SizedBox(width: 10),
-        Text(
-          '开始：确认工具、用量与目标',
-          style: TextStyle(
-            fontWeight: FontWeight.w800,
-            color: tokens.textPrimary,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _FlowEndNode extends StatelessWidget {
-  const _FlowEndNode({required this.tokens});
-
-  final StyleTokens tokens;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: <Widget>[
-        Container(
-          width: 28,
-          height: 28,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: tokens.primary,
-            shape: BoxShape.circle,
-          ),
-          child: Icon(Icons.done_all, size: 16, color: tokens.onPrimary),
-        ),
-        const SizedBox(width: 10),
-        Text(
-          '完成：360° 复核后打卡',
-          style: TextStyle(
-            fontWeight: FontWeight.w800,
-            color: tokens.textPrimary,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _FlowStepNode extends StatelessWidget {
-  const _FlowStepNode({
-    required this.index,
-    required this.step,
-    required this.current,
-    required this.completed,
-    required this.last,
-    required this.tokens,
-    required this.onTap,
-  });
-
-  final int index;
-  final CraftStep step;
-  final bool current;
-  final bool completed;
-  final bool last;
-  final StyleTokens tokens;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final Color color = current ? tokens.primary : tokens.textSecondary;
-    return IntrinsicHeight(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          SizedBox(
-            width: 34,
-            child: Column(
-              children: <Widget>[
-                Container(
-                  width: 28,
-                  height: 28,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: completed
-                        ? tokens.primary
-                        : current
-                            ? tokens.primary.withOpacity(.18)
-                            : tokens.card,
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: current || completed
-                          ? tokens.primary
-                          : tokens.outline,
-                    ),
-                  ),
-                  child: completed
-                      ? Icon(Icons.check, size: 15, color: tokens.onPrimary)
-                      : Text(
-                          '${index + 1}',
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w900,
-                            color: color,
-                          ),
-                        ),
-                ),
-                Expanded(
-                  child: Container(
-                    width: 1.4,
-                    margin: const EdgeInsets.symmetric(vertical: 4),
-                    color: last ? Colors.transparent : tokens.outline,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: Material(
-                color: current ? tokens.primary.withOpacity(.07) : tokens.card,
-                borderRadius: BorderRadius.circular(10),
-                child: InkWell(
-                  onTap: onTap,
-                  borderRadius: BorderRadius.circular(10),
-                  child: Container(
-                    padding: const EdgeInsets.all(11),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color: current
-                            ? tokens.primary.withOpacity(.5)
-                            : tokens.outline,
-                      ),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Row(
-                          children: <Widget>[
-                            Text(
-                              craftPhaseLabel(step.phase),
-                              style: TextStyle(
-                                fontSize: 9,
-                                fontWeight: FontWeight.w800,
-                                color: tokens.primary,
-                              ),
-                            ),
-                            const Spacer(),
-                            Text(
-                              '${(step.seconds / 60).ceil()} min',
-                              style: TextStyle(
-                                  fontSize: 9, color: tokens.textSecondary),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 3),
-                        Text(
-                          step.title,
-                          style: TextStyle(
-                            fontWeight: FontWeight.w800,
-                            color: tokens.textPrimary,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          step.checkpoint,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 10.5,
-                            height: 1.45,
-                            color: tokens.textSecondary,
-                          ),
-                        ),
-                        const SizedBox(height: 7),
-                        Row(
-                          children: <Widget>[
-                            Icon(Icons.call_split,
-                                size: 12, color: tokens.textSecondary),
-                            const SizedBox(width: 4),
-                            Expanded(
-                              child: Text(
-                                '未通过 → 留在本步补救；通过 → ${last ? '完成打卡' : '进入下一步'}',
-                                style: TextStyle(
-                                  fontSize: 9.5,
-                                  color: tokens.textSecondary,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _StepTimerCard extends StatelessWidget {
+class _StepTimerCard extends StatefulWidget {
   const _StepTimerCard({
-    required this.elapsed,
+    super.key,
     required this.target,
-    required this.running,
     required this.tokens,
-    required this.onToggle,
-    required this.onReset,
-    required this.format,
   });
 
-  final int elapsed;
   final int target;
-  final bool running;
   final StyleTokens tokens;
-  final VoidCallback onToggle;
-  final VoidCallback onReset;
-  final String Function(int) format;
+
+  @override
+  State<_StepTimerCard> createState() => _StepTimerCardState();
+}
+
+class _StepTimerCardState extends State<_StepTimerCard> {
+  Timer? _timer;
+  int _elapsed = 0;
+  bool _running = false;
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  String _format(int seconds) {
+    final int minutes = seconds ~/ 60;
+    final int rest = seconds % 60;
+    return '$minutes:${rest.toString().padLeft(2, '0')}';
+  }
+
+  void _toggle() {
+    if (_running) {
+      _timer?.cancel();
+      _timer = null;
+      setState(() => _running = false);
+      return;
+    }
+    setState(() => _running = true);
+    _timer = Timer.periodic(const Duration(seconds: 1), (Timer timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      setState(() => _elapsed++);
+    });
+  }
+
+  void _reset() {
+    _timer?.cancel();
+    _timer = null;
+    setState(() {
+      _elapsed = 0;
+      _running = false;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
+    final StyleTokens tokens = widget.tokens;
+    final int target = widget.target;
+    final int elapsed = _elapsed;
+    final bool running = _running;
     final double progress =
         target == 0 ? 0 : (elapsed / target).clamp(0.0, 1.0);
     final bool overtime = elapsed > target && target > 0;
@@ -960,15 +620,15 @@ class _StepTimerCard extends StatelessWidget {
               Text(
                 '本步计时',
                 style: TextStyle(
-                  fontSize: 11.5,
+                  fontSize: 12,
                   fontWeight: FontWeight.w900,
                   color: tokens.primary,
                 ),
               ),
               const Spacer(),
               Text(
-                '目标 ${format(target)}',
-                style: TextStyle(fontSize: 10, color: tokens.textSecondary),
+                '目标 ${_format(target)}',
+                style: TextStyle(fontSize: 11, color: tokens.textSecondary),
               ),
             ],
           ),
@@ -976,7 +636,7 @@ class _StepTimerCard extends StatelessWidget {
           Row(
             children: <Widget>[
               Text(
-                format(elapsed),
+                _format(elapsed),
                 style: TextStyle(
                   fontSize: 26,
                   height: 1,
@@ -1001,12 +661,12 @@ class _StepTimerCard extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               FilledButton(
-                onPressed: onToggle,
+                onPressed: _toggle,
                 style: FilledButton.styleFrom(
-                  minimumSize: const Size(58, 34),
+                  minimumSize: const Size(64, 44),
                   padding: const EdgeInsets.symmetric(horizontal: 12),
                   textStyle: const TextStyle(
-                    fontSize: 11,
+                    fontSize: 12,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
@@ -1014,10 +674,12 @@ class _StepTimerCard extends StatelessWidget {
               ),
               IconButton(
                 tooltip: '归零',
-                onPressed: onReset,
-                icon: const Icon(Icons.replay, size: 17),
-                padding: const EdgeInsets.only(left: 6),
-                constraints: const BoxConstraints(),
+                onPressed: _reset,
+                icon: const Icon(Icons.replay, size: 18),
+                constraints: const BoxConstraints(
+                  minWidth: 44,
+                  minHeight: 44,
+                ),
               ),
             ],
           ),
@@ -1026,7 +688,11 @@ class _StepTimerCard extends StatelessWidget {
             overtime
                 ? '已经超过建议时长。先看检查点是否通过，不要为了赶时间跳过。'
                 : '按目标时长做，时间到了先做检查点判断，再决定是否继续。',
-            style: TextStyle(fontSize: 9.5, height: 1.5, color: tokens.textSecondary),
+            style: TextStyle(
+              fontSize: 11,
+              height: 1.5,
+              color: tokens.textSecondary,
+            ),
           ),
         ],
       ),
@@ -1079,7 +745,7 @@ class _PhaseDetailCard extends StatelessWidget {
           const SizedBox(height: 2),
           Text(
             stage!.subtitle,
-            style: TextStyle(fontSize: 9.5, color: tokens.textSecondary),
+            style: TextStyle(fontSize: 11, color: tokens.textSecondary),
           ),
           const SizedBox(height: 5),
           ...stage!.points.asMap().entries.map(
@@ -1124,6 +790,101 @@ class _PhaseDetailCard extends StatelessWidget {
                 },
               ),
         ],
+      ),
+    );
+  }
+}
+
+class _ImmersiveDiagramEntry extends StatelessWidget {
+  const _ImmersiveDiagramEntry({
+    required this.step,
+    required this.index,
+    required this.total,
+    required this.onTap,
+  });
+
+  final CraftStep step;
+  final int index;
+  final int total;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final StyleTokens tokens = tokensFor(context.watchStyle);
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(tokens.radius),
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(tokens.radius),
+            gradient: const LinearGradient(
+              colors: <Color>[Color(0xFF0B1930), Color(0xFF243B6B)],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+            boxShadow: <BoxShadow>[
+              BoxShadow(
+                color: const Color(0xFF0B1930).withOpacity(.24),
+                blurRadius: 16,
+                offset: const Offset(0, 8),
+              ),
+            ],
+          ),
+          child: Row(
+            children: <Widget>[
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: Colors.white.withOpacity(.12),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: Colors.white24),
+                ),
+                child: const Icon(
+                  Icons.fullscreen_rounded,
+                  color: Colors.white,
+                  size: 24,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      '第 ${index + 1} / $total 步 · 全屏沉浸式流程图',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      step.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Color(0xE6FFFFFF),
+                        fontSize: 11.5,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              const Icon(
+                Icons.arrow_forward_rounded,
+                color: Colors.white,
+                size: 20,
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

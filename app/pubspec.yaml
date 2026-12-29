@@ -1,5 +1,5 @@
 name: styletrace
-description: A new Flutter project.
+description: 型迹 StyleTrace — 找到发型，留下轨迹。发型灵感与造型打卡。
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -38,6 +38,10 @@ dependencies:
   shared_preferences: ^2.2.2
   provider: ^6.1.5+1
   image_picker: ^1.0.4
+  image_picker_ohos:
+    git:
+      url: https://gitcode.com/openharmony-tpc/flutter_packages.git
+      path: packages/image_picker/image_picker_ohos
   path_provider: ^2.1.1
 
 dev_dependencies:
@@ -64,6 +68,9 @@ flutter:
 
   assets:
     - assets/tutorial/
+    - assets/brand/
+    - assets/fit/
+    - assets/craft/
 
   # To add assets to your application, add an assets section, like this:
   # assets:

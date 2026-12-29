@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" fill="none">
+  <!-- A 单色（纯黑，用于水印/压印场景） -->
+  <path d="M20 68C29.5 66.5 37.5 61.5 43.5 53C49.5 44.5 54.5 36.5 61 31C66.6 26.4 71.6 24.6 76 25.4" stroke="#101418" stroke-width="9" stroke-linecap="round"/>
+  <circle cx="76" cy="25.4" r="9.5" fill="#101418"/>
+</svg>

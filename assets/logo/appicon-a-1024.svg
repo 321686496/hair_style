@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" fill="none">
+  <!-- 方向 A · App 图标瓦片（Android/iOS/ohos 桌面图标母版，1024px） -->
+  <rect width="1024" height="1024" rx="224" fill="#F4F1EB"/>
+  <path d="M213 725C315 709 400 656 464 563C528 470 581 388 651 330C711 281 764 261 811 269" stroke="#101418" stroke-width="96" stroke-linecap="round"/>
+  <path d="M213 725C315 709 400 656 464 563C528 470 581 388 651 330C711 281 764 261 811 269" stroke="url(#aAppGrad)" stroke-width="54" stroke-linecap="round"/>
+  <circle cx="811" cy="269" r="100" fill="#1F7A5C"/>
+  <defs>
+    <linearGradient id="aAppGrad" x1="213" y1="725" x2="811" y2="269" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#1F7A5C"/>
+      <stop offset="1" stop-color="#D7EAE1"/>
+    </linearGradient>
+  </defs>
+</svg>

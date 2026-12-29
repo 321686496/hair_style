@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:styletrace/compliance/legal_content.dart';
 import 'package:styletrace/fit_guides.dart';
 import 'package:styletrace/main.dart';
 import 'package:styletrace/models.dart';
@@ -66,6 +67,17 @@ void main() {
     expect(find.text('发质'), findsOneWidget);
   });
 
+  testWidgets('发型卡片在小屏与字体放大下无溢出', (WidgetTester tester) async {
+    // 模拟图片中的小屏场景：瓦片高度不足时卡片底部不应溢出
+    await tester.binding.setSurfaceSize(const Size(320, 568));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    tester.binding.platformDispatcher.textScaleFactorTestValue = 1.15;
+    addTearDown(tester.binding.platformDispatcher.clearTextScaleFactorTestValue);
+    await pumpScreen(tester, const LibraryScreen());
+    expect(find.text('发型库'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('诊断页三个标签都能渲染', (WidgetTester tester) async {
     await pumpScreen(tester, const FitGuideScreen());
     expect(find.text('圆脸'), findsOneWidget);
@@ -99,7 +111,11 @@ void main() {
     await pumpScreen(tester, const HairstyleDetailScreen(hairstyleId: 'h-01'));
     expect(find.text('清爽纹理短发'), findsWidgets);
     await pumpScreen(tester, const HairstyleCraftScreen(hairstyleId: 'h-01'));
-    await tester.drag(find.byType(Scrollable).first, const Offset(0, -900));
+    await tester.scrollUntilVisible(
+      find.textContaining('本阶段别漏掉'),
+      280,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.pumpAndSettle();
     expect(find.text('本步计时'), findsOneWidget);
     expect(find.textContaining('本阶段别漏掉'), findsOneWidget);
@@ -123,7 +139,9 @@ void main() {
   });
 
   testWidgets('底部导航可切换到诊断与我的', (WidgetTester tester) async {
-    SharedPreferences.setMockInitialValues(<String, Object>{});
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'styletrace.consentVersion': kLegalVersion,
+    });
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     await tester.binding.setSurfaceSize(const Size(390, 844));
     addTearDown(() => tester.binding.setSurfaceSize(null));

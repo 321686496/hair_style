@@ -1,14 +1,20 @@
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:provider/provider.dart';
 
+import '../compliance/legal_content.dart';
 import '../fit_guides.dart';
 import '../models.dart';
 import '../providers/app_state.dart';
 import '../theme.dart';
+import '../widgets/brand.dart';
 import '../widgets/common.dart';
 import 'checkin_screens.dart';
 import 'core_screens.dart';
+import 'diagnosis_screen.dart';
 import 'discovery_screens.dart';
 import 'fit_screens.dart';
+import 'legal_screens.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
@@ -47,184 +53,59 @@ class ProfileScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final AppState state = context.watchAppState;
-    final StyleTokens tokens = tokensFor(state.style);
+    // 精确订阅：只有资料、偏好或各计数变化时才重建我的页。
+    context.select<AppState, String>((AppState s) => s.profilePageSignature);
+    final AppState state = context.readAppState;
+    final StyleTokens tokens = tokensFor(context.watchStyle);
+    final UserProfile profile = state.profile;
     final UserPreferences prefs = state.preferences;
     final int completion = ((prefs.completeCount / 6) * 100).round();
+    final int favoriteCount = state.favoriteHairstyles.length;
+    final int recentCount = state.recentHairstyles.length;
+    final int checkInCount = state.checkIns.length;
+    final int signatureCount =
+        state.checkIns.where((CheckIn item) => item.isSignature).length;
     return Scaffold(
       backgroundColor: tokens.background,
       body: SafeArea(
         bottom: false,
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
+          padding: const EdgeInsets.fromLTRB(16, 18, 16, 28),
           children: <Widget>[
-            Row(
-              children: <Widget>[
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: const <Widget>[
-                      Eyebrow('PROFILE / 我的'),
-                      SizedBox(height: 5),
-                      Text(
-                        '我的型迹',
-                        style: TextStyle(
-                          fontSize: 26,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: -.5,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Container(
-                  width: 46,
-                  height: 46,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: tokens.primary,
-                    borderRadius: BorderRadius.circular(tokens.radiusSm),
-                  ),
-                  child: Text(
-                    '型',
-                    style: TextStyle(
-                      color: tokens.onPrimary,
-                      fontSize: 19,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                ),
-              ],
-            ),
+            RepaintBoundary(child: _ProfileTitle(tokens: tokens)),
             const SizedBox(height: 16),
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(tokens.radius),
-                gradient: LinearGradient(
-                  colors: <Color>[
-                    tokens.primary,
-                    Color.lerp(tokens.primary, tokens.accent, .45)!,
-                  ],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Row(
-                    children: <Widget>[
-                      const Expanded(
-                        child: Text(
-                          '我的适配档案',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 17,
-                            fontWeight: FontWeight.w900,
-                          ),
-                        ),
-                      ),
-                      Text(
-                        '完成度 $completion%',
-                        style: const TextStyle(color: Colors.white70, fontSize: 11),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  const Text(
-                    '脸型、头型、发质越完整，推荐和制作流程越准确。',
-                    style: TextStyle(color: Colors.white70, fontSize: 11.5, height: 1.5),
-                  ),
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 7,
-                    runSpacing: 7,
-                    children: <Widget>[
-                      _profilePill('脸型', prefs.faceShape),
-                      _profilePill('头型', prefs.headShape),
-                      _profilePill('发质', prefs.hairTexture),
-                      _profilePill('长度', prefs.hairLength),
-                      _profilePill('场景', prefs.occasion),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  Row(
-                    children: <Widget>[
-                      Expanded(
-                        child: FilledButton(
-                          style: FilledButton.styleFrom(
-                            backgroundColor: Colors.white,
-                            foregroundColor: tokens.primary,
-                          ),
-                          onPressed: () =>
-                              _open(context, const PreferencesEditScreen()),
-                          child: const Text('编辑档案'),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: OutlinedButton(
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: Colors.white,
-                            side: const BorderSide(color: Colors.white38),
-                          ),
-                          onPressed: () => _open(context, const FitGuideScreen()),
-                          child: const Text('适配诊断'),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
+            RepaintBoundary(
+              child: _ProfileIdentityCard(
+                tokens: tokens,
+                profile: profile,
+                prefs: prefs,
+                completion: completion,
+                onEdit: () => _open(context, const PreferencesEditScreen()),
+                onFitGuide: () => _open(context, const PhotoDiagnosisScreen()),
               ),
             ),
-            const SizedBox(height: 18),
-            Row(
-              children: <Widget>[
-                Expanded(
-                  child: _statCard(
-                    tokens,
-                    '${state.favoriteHairstyles.length}',
-                    '收藏发型',
-                    Icons.favorite_border,
-                    () => _open(context, const FavoritesScreen()),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: _statCard(
-                    tokens,
-                    '${state.checkIns.length}',
-                    '打卡记录',
-                    Icons.camera_alt_outlined,
-                    () => _open(context, const CheckInHistoryScreen()),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: _statCard(
-                    tokens,
-                    '${state.signatureCheckIns.length}',
-                    '常剪发型',
-                    Icons.push_pin_outlined,
-                    () => _open(context, const CheckInHistoryScreen()),
-                  ),
-                ),
-              ],
+            const SizedBox(height: 12),
+            RepaintBoundary(
+              child: _ProfileStatsCard(
+                tokens: tokens,
+                favoriteCount: favoriteCount,
+                checkInCount: checkInCount,
+                signatureCount: signatureCount,
+                onFavorites: () => _open(context, const FavoritesScreen()),
+                onCheckIns: () =>
+                    _open(context, const CheckInHistoryScreen()),
+              ),
             ),
-            const SizedBox(height: 22),
-            const SectionHeader(
-              title: '工具与内容',
-              eyebrow: 'TOOLS',
-            ),
+            const SizedBox(height: 24),
+            const SectionHeader(title: '工具与内容'),
             const SizedBox(height: 10),
             AppListGroup(
               children: <Widget>[
                 AppListTile(
-                  icon: Icons.face_retouching_natural,
-                  title: '脸型 · 头型 · 发质诊断',
-                  subtitle: '看适合什么、避开什么，以及和理发师怎么说',
-                  onTap: () => _open(context, const FitGuideScreen()),
+                  icon: Icons.photo_camera_front_rounded,
+                  title: '拍照诊断：脸型 · 头型 · 发质',
+                  subtitle: '拍 3 张照片，本机离线自动识别，不用手动选',
+                  onTap: () => _open(context, const PhotoDiagnosisScreen()),
                 ),
                 AppListTile(
                   icon: Icons.checklist_rtl,
@@ -235,13 +116,13 @@ class ProfileScreen extends StatelessWidget {
                 AppListTile(
                   icon: Icons.favorite_border,
                   title: '我的收藏',
-                  subtitle: '${state.favoriteHairstyles.length} 款已收藏',
+                  subtitle: '$favoriteCount 款已收藏',
                   onTap: () => _open(context, const FavoritesScreen()),
                 ),
                 AppListTile(
                   icon: Icons.history,
                   title: '最近浏览',
-                  subtitle: '${state.recentHairstyles.length} 条浏览轨迹',
+                  subtitle: '$recentCount 条浏览轨迹',
                   onTap: () => _open(context, const RecentViewsScreen()),
                 ),
                 AppListTile(
@@ -255,28 +136,45 @@ class ProfileScreen extends StatelessWidget {
             const SizedBox(height: 22),
             const SectionHeader(
               title: '界面风格',
-              eyebrow: 'APPEARANCE',
               subtitle: '实时切换，不影响数据',
             ),
             const SizedBox(height: 10),
             const StyleChips(),
             const SizedBox(height: 22),
-            const SectionHeader(title: '数据与关于', eyebrow: 'LOCAL FIRST'),
+            const SectionHeader(title: '数据与关于'),
             const SizedBox(height: 10),
             AppListGroup(
               children: <Widget>[
+                AppListTile(
+                  icon: Icons.info_outline,
+                  title: '关于型迹',
+                  subtitle: '版本 $kAppVersionName · 应用信息与协议',
+                  onTap: () => _open(context, const AboutScreen()),
+                ),
+                AppListTile(
+                  icon: Icons.mail_outline_rounded,
+                  title: '联系我们与问题反馈',
+                  subtitle: kContactEmail,
+                  onTap: () => _open(context, const ContactScreen()),
+                ),
+                AppListTile(
+                  icon: Icons.description_outlined,
+                  title: '用户协议',
+                  subtitle: '使用型迹前请了解的服务约定',
+                  onTap: () => openLegalDoc(context, userAgreement),
+                ),
+                AppListTile(
+                  icon: Icons.privacy_tip_outlined,
+                  title: '隐私政策',
+                  subtitle: '本地存储、照片与权限说明',
+                  onTap: () => openLegalDoc(context, privacyPolicy),
+                ),
                 AppListTile(
                   icon: Icons.delete_outline,
                   title: '清空本地数据',
                   subtitle: '收藏、浏览与打卡仅保存在本机',
                   onTap: () => _clearData(context),
                   danger: true,
-                ),
-                AppListTile(
-                  icon: Icons.info_outline,
-                  title: '关于型迹',
-                  subtitle: '版本 1.0 · 离线可用的发型手册',
-                  onTap: () => _open(context, const AboutScreen()),
                 ),
               ],
             ),
@@ -297,49 +195,344 @@ class ProfileScreen extends StatelessWidget {
     );
   }
 
-  Widget _profilePill(String label, String value) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-      decoration: BoxDecoration(
-        color: Colors.white.withOpacity(.14),
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: Colors.white24),
-      ),
-      child: Text(
-        '$label · $value',
-        style: const TextStyle(
-          color: Colors.white,
-          fontSize: 10.5,
-          fontWeight: FontWeight.w700,
+}
+
+class _ProfileTitle extends StatelessWidget {
+  const _ProfileTitle({required this.tokens});
+
+  final StyleTokens tokens;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        const Text(
+          '我的型迹',
+          style: TextStyle(
+            fontSize: 28,
+            fontWeight: FontWeight.w900,
+            letterSpacing: -.7,
+          ),
         ),
+        const SizedBox(height: 5),
+        Text(
+          '头像、适配档案与每一次改变，都收在这里。',
+          style: TextStyle(
+            fontSize: 12,
+            height: 1.4,
+            color: tokens.textSecondary,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ProfileIdentityCard extends StatelessWidget {
+  const _ProfileIdentityCard({
+    required this.tokens,
+    required this.profile,
+    required this.prefs,
+    required this.completion,
+    required this.onEdit,
+    required this.onFitGuide,
+  });
+
+  final StyleTokens tokens;
+  final UserProfile profile;
+  final UserPreferences prefs;
+  final int completion;
+  final VoidCallback onEdit;
+  final VoidCallback onFitGuide;
+
+  @override
+  Widget build(BuildContext context) {
+    final bool hasName = profile.nickname.trim().isNotEmpty;
+    final bool hasBio = profile.bio.trim().isNotEmpty;
+    return AppCard(
+      padding: const EdgeInsets.all(16),
+      radius: tokens.radius,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              UserAvatar(profile: profile, size: 64, onTap: onEdit),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      hasName ? profile.nickname : '还没有用户名',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 19,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: -.3,
+                        color: hasName
+                            ? tokens.textPrimary
+                            : tokens.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      hasBio ? profile.bio : '添一张头像、写一句签名，让档案更像你。',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12,
+                        height: 1.5,
+                        color: tokens.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 6),
+              IconButton(
+                onPressed: onEdit,
+                tooltip: '编辑资料',
+                icon: Icon(
+                  Icons.edit_outlined,
+                  size: 19,
+                  color: tokens.textSecondary,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Divider(
+            height: 1,
+            thickness: 1,
+            color: tokens.outline.withOpacity(.7),
+          ),
+          const SizedBox(height: 13),
+          Row(
+            children: <Widget>[
+              const Expanded(
+                child: Text(
+                  '我的适配档案',
+                  style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w900),
+                ),
+              ),
+              Text(
+                '已完成 $completion%',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w800,
+                  color: tokens.primary,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(tokens.radiusPill),
+            child: LinearProgressIndicator(
+              value: completion / 100,
+              minHeight: 4,
+              color: tokens.primary,
+              backgroundColor: tokens.outline.withOpacity(.55),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 12,
+            runSpacing: 5,
+            children: <Widget>[
+              _ProfileMeta(tokens: tokens, label: '脸型', value: prefs.faceShape),
+              _ProfileMeta(tokens: tokens, label: '头型', value: prefs.headShape),
+              _ProfileMeta(
+                tokens: tokens,
+                label: '发质',
+                value: prefs.hairTexture,
+              ),
+              _ProfileMeta(
+                tokens: tokens,
+                label: '长度',
+                value: prefs.hairLength,
+              ),
+              _ProfileMeta(
+                tokens: tokens,
+                label: '场景',
+                value: prefs.occasion,
+              ),
+            ],
+          ),
+          const SizedBox(height: 13),
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed: onEdit,
+                  icon: const Icon(Icons.edit_outlined, size: 17),
+                  label: const Text('编辑档案'),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: onFitGuide,
+                  icon: const Icon(Icons.photo_camera_outlined, size: 16),
+                  label: const Text('拍照诊断'),
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
+}
 
-  Widget _statCard(
-    StyleTokens tokens,
-    String value,
-    String label,
-    IconData icon,
-    VoidCallback onTap,
-  ) {
-    return AppCard(
-      onTap: onTap,
-      padding: const EdgeInsets.symmetric(vertical: 13, horizontal: 10),
-      child: Column(
-        children: <Widget>[
-          Icon(icon, size: 17, color: tokens.textSecondary),
-          const SizedBox(height: 6),
-          Text(
-            value,
-            style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w900),
+class _ProfileMeta extends StatelessWidget {
+  const _ProfileMeta({
+    required this.tokens,
+    required this.label,
+    required this.value,
+  });
+
+  final StyleTokens tokens;
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final bool known = value.isNotEmpty && value != '不限' && value != '不确定';
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        Text(
+          '$label ',
+          style: TextStyle(fontSize: 11, color: tokens.textSecondary),
+        ),
+        Text(
+          known ? value : '未填',
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w800,
+            color: known ? tokens.textPrimary : tokens.textSecondary,
           ),
-          const SizedBox(height: 2),
-          Text(
-            label,
-            style: TextStyle(color: tokens.textSecondary, fontSize: 10.5),
+        ),
+      ],
+    );
+  }
+}
+
+class _ProfileStatsCard extends StatelessWidget {
+  const _ProfileStatsCard({
+    required this.tokens,
+    required this.favoriteCount,
+    required this.checkInCount,
+    required this.signatureCount,
+    required this.onFavorites,
+    required this.onCheckIns,
+  });
+
+  final StyleTokens tokens;
+  final int favoriteCount;
+  final int checkInCount;
+  final int signatureCount;
+  final VoidCallback onFavorites;
+  final VoidCallback onCheckIns;
+
+  @override
+  Widget build(BuildContext context) {
+    return AppCard(
+      padding: EdgeInsets.zero,
+      radius: tokens.radius,
+      child: Row(
+        children: <Widget>[
+          Expanded(
+            child: _ProfileStat(
+              tokens: tokens,
+              value: '$favoriteCount',
+              label: '收藏发型',
+              onTap: onFavorites,
+            ),
+          ),
+          SizedBox(
+            height: 30,
+            child: VerticalDivider(
+              width: 1,
+              thickness: 1,
+              color: tokens.outline.withOpacity(.7),
+            ),
+          ),
+          Expanded(
+            child: _ProfileStat(
+              tokens: tokens,
+              value: '$checkInCount',
+              label: '打卡记录',
+              onTap: onCheckIns,
+            ),
+          ),
+          SizedBox(
+            height: 30,
+            child: VerticalDivider(
+              width: 1,
+              thickness: 1,
+              color: tokens.outline.withOpacity(.7),
+            ),
+          ),
+          Expanded(
+            child: _ProfileStat(
+              tokens: tokens,
+              value: '$signatureCount',
+              label: '常剪发型',
+              onTap: onCheckIns,
+            ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _ProfileStat extends StatelessWidget {
+  const _ProfileStat({
+    required this.tokens,
+    required this.value,
+    required this.label,
+    required this.onTap,
+  });
+
+  final StyleTokens tokens;
+  final String value;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: '$label $value',
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
+          child: Column(
+            children: <Widget>[
+              Text(
+                value,
+                style: const TextStyle(
+                  fontSize: 21,
+                  height: 1.05,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: -.5,
+                ),
+              ),
+              const SizedBox(height: 5),
+              Text(
+                label,
+                style: TextStyle(fontSize: 11, color: tokens.textSecondary),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -353,8 +546,6 @@ class PreferencesEditScreen extends StatefulWidget {
 }
 
 class _PreferencesEditScreenState extends State<PreferencesEditScreen> {
-  late UserPreferences _prefs = context.readAppState.preferences;
-
   static const List<String> _genders = <String>['男', '女', '不限'];
   static const List<String> _lengths = <String>['超短发', '短发', '中发', '中长发', '长发', '不限'];
   static const List<String> _occasions = <String>[
@@ -368,183 +559,554 @@ class _PreferencesEditScreenState extends State<PreferencesEditScreen> {
     '不限',
   ];
 
+  late final AppState _state;
+  late final TextEditingController _nicknameController;
+  late final TextEditingController _bioController;
+
+  // 每个选项组独立监听自己的 notifier：点选时只重建这一组胶囊。
+  late final ValueNotifier<String> _gender;
+  late final ValueNotifier<String> _faceShape;
+  late final ValueNotifier<String> _headShape;
+  late final ValueNotifier<String> _hairTexture;
+  late final ValueNotifier<String> _hairLength;
+  late final ValueNotifier<String> _occasion;
+
+  String? _avatarPath;
+  String? _pickedAvatarPath;
+  bool _removeAvatar = false;
+  bool _saving = false;
+  bool _pickingAvatar = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _state = context.readAppState;
+    final UserPreferences prefs = _state.preferences;
+    final UserProfile profile = _state.profile;
+    _nicknameController = TextEditingController(text: profile.nickname);
+    _bioController = TextEditingController(text: profile.bio);
+    _avatarPath = profile.avatarPath;
+    _gender = ValueNotifier<String>(prefs.gender);
+    _faceShape = ValueNotifier<String>(prefs.faceShape);
+    _headShape = ValueNotifier<String>(prefs.headShape);
+    _hairTexture = ValueNotifier<String>(prefs.hairTexture);
+    _hairLength = ValueNotifier<String>(prefs.hairLength);
+    _occasion = ValueNotifier<String>(prefs.occasion);
+  }
+
+  @override
+  void dispose() {
+    _nicknameController.dispose();
+    _bioController.dispose();
+    _gender.dispose();
+    _faceShape.dispose();
+    _headShape.dispose();
+    _hairTexture.dispose();
+    _hairLength.dispose();
+    _occasion.dispose();
+    super.dispose();
+  }
+
   Future<void> _save() async {
-    await context.readAppState.updatePreferences(_prefs);
+    if (_saving) return;
+    FocusScope.of(context).unfocus();
+    setState(() => _saving = true);
+    final UserProfile nextProfile = UserProfile(
+      nickname: _nicknameController.text,
+      bio: _bioController.text,
+      avatarPath: _removeAvatar ? null : _avatarPath,
+    );
+    final UserPreferences nextPrefs = UserPreferences(
+      gender: _gender.value,
+      faceShape: _faceShape.value,
+      headShape: _headShape.value,
+      hairTexture: _hairTexture.value,
+      hairLength: _hairLength.value,
+      occasion: _occasion.value,
+    );
+    try {
+      await _state.updateProfile(
+        nextProfile,
+        newAvatarPath: _pickedAvatarPath,
+        removeAvatar: _removeAvatar,
+      );
+      await _state.updatePreferences(nextPrefs);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
     if (!mounted) return;
     Navigator.of(context).pop();
   }
 
-  Widget _block(String title, String hint, Widget content) {
+  Future<void> _openAvatarSheet() async {
     final StyleTokens tokens = tokensFor(context.watchStyle);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Text(
-            title,
-            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w900),
-          ),
-          const SizedBox(height: 2),
-          Text(hint, style: TextStyle(color: tokens.textSecondary, fontSize: 11)),
-          const SizedBox(height: 9),
-          content,
-        ],
+    await showAppSheet<void>(
+      context,
+      Material(
+        color: Colors.transparent,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 2, 4, 6),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  const Text(
+                    '更换头像',
+                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    '只保存在本机，不会上传',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: tokens.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            _avatarOption(
+              Icons.photo_library_outlined,
+              '从相册选择',
+              () => _pickAvatar(ImageSource.gallery),
+            ),
+            _avatarOption(
+              Icons.photo_camera_outlined,
+              '拍一张',
+              () => _pickAvatar(ImageSource.camera),
+            ),
+            if (_avatarPath != null && !_removeAvatar)
+              _avatarOption(
+                Icons.delete_outline,
+                '移除头像',
+                () {
+                  setState(() {
+                    _avatarPath = null;
+                    _pickedAvatarPath = null;
+                    _removeAvatar = true;
+                  });
+                },
+                danger: true,
+              ),
+            const SizedBox(height: 6),
+          ],
+        ),
       ),
     );
+  }
+
+  Widget _avatarOption(
+    IconData icon,
+    String label,
+    VoidCallback action, {
+    bool danger = false,
+  }) {
+    return AppListTile(
+      icon: icon,
+      title: label,
+      danger: danger,
+      onTap: () {
+        Navigator.of(context).pop();
+        action();
+      },
+    );
+  }
+
+  Future<void> _pickAvatar(ImageSource source) async {
+    if (_pickingAvatar) return;
+    _pickingAvatar = true;
+    try {
+      final XFile? image = await ImagePicker().pickImage(source: source);
+      if (image == null || !mounted) return;
+      setState(() {
+        _avatarPath = image.path;
+        _pickedAvatarPath = image.path;
+        _removeAvatar = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            source == ImageSource.camera
+                ? '没能打开相机，请检查权限后再试'
+                : '没能打开相册，请检查权限后再试',
+          ),
+        ),
+      );
+    } finally {
+      _pickingAvatar = false;
+    }
+  }
+
+  Future<void> _openPhotoDiagnosis() async {
+    final DiagnosisSummary? summary =
+        await Navigator.of(context).push<DiagnosisSummary>(
+      MaterialPageRoute<DiagnosisSummary>(
+        builder: (_) => const PhotoDiagnosisScreen(),
+      ),
+    );
+    if (!mounted || summary == null) return;
+    setState(() {
+      _faceShape.value = summary.faceShape;
+      _headShape.value = summary.headShape;
+      _hairTexture.value = summary.hairTexture;
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     final StyleTokens tokens = tokensFor(context.watchStyle);
+    final UserProfile avatarPreview = UserProfile(
+      nickname: _state.profile.nickname,
+      avatarPath: _removeAvatar ? null : _avatarPath,
+      bio: _state.profile.bio,
+    );
     return Scaffold(
       backgroundColor: tokens.background,
       appBar: AppBar(title: const Text('编辑适配档案')),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 6, 16, 120),
-        children: <Widget>[
-          _block(
-            '性别表达',
-            '用于控制推荐范围',
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: _genders
-                  .map(
-                    (String item) => SoftChip(
-                      label: item,
-                      selected: _prefs.gender == item,
-                      onTap: () =>
-                          setState(() => _prefs = _prefs.copyWith(gender: item)),
-                    ),
-                  )
-                  .toList(),
-            ),
-          ),
-          _block(
-            '脸型',
-            '不确定可以选“不确定”，之后再来校准',
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: faceShapeNames
-                  .map(
-                    (String item) => SoftChip(
-                      label: item,
-                      selected: _prefs.faceShape == item,
-                      onTap: () => setState(
-                        () => _prefs = _prefs.copyWith(faceShape: item),
-                      ),
-                    ),
-                  )
-                  .toList(),
-            ),
-          ),
-          _block(
-            '头型',
-            '看侧面：后脑弧度、颅顶高度、左右对称',
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: headShapeNames
-                  .map(
-                    (String item) => SoftChip(
-                      label: item,
-                      selected: _prefs.headShape == item,
-                      onTap: () => setState(
-                        () => _prefs = _prefs.copyWith(headShape: item),
-                      ),
-                    ),
-                  )
-                  .toList(),
-            ),
-          ),
-          _block(
-            '发质',
-            '决定产品用量与吹风方式',
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: textureNames
-                  .map(
-                    (String item) => SoftChip(
-                      label: item,
-                      selected: _prefs.hairTexture == item,
-                      onTap: () => setState(
-                        () => _prefs = _prefs.copyWith(hairTexture: item),
-                      ),
-                    ),
-                  )
-                  .toList(),
-            ),
-          ),
-          _block(
-            '当前长度',
-            '按干发状态判断',
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: _lengths
-                  .map(
-                    (String item) => SoftChip(
-                      label: item,
-                      selected: _prefs.hairLength == item,
-                      onTap: () => setState(
-                        () => _prefs = _prefs.copyWith(hairLength: item),
-                      ),
-                    ),
-                  )
-                  .toList(),
-            ),
-          ),
-          _block(
-            '最常见场合',
-            '影响首页推荐排序',
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: _occasions
-                  .map(
-                    (String item) => SoftChip(
-                      label: item,
-                      selected: _prefs.occasion == item,
-                      onTap: () => setState(
-                        () => _prefs = _prefs.copyWith(occasion: item),
-                      ),
-                    ),
-                  )
-                  .toList(),
-            ),
-          ),
-          AppCard(
-            highlight: true,
-            padding: const EdgeInsets.all(13),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Icon(Icons.lock_outline, size: 16, color: tokens.primary),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    '这些信息只保存在本机，不会上传。头型与发质仅用于排序和工艺提示，不做人脸识别。',
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      height: 1.6,
-                      color: tokens.textSecondary,
-                    ),
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 720),
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+            children: <Widget>[
+              Padding(
+                padding: const EdgeInsets.only(left: 2, bottom: 10),
+                child: Text(
+                  '先让档案更像你：填写昵称与头像，再按自己的情况选择偏好；没把握的项目可以拍照辅助识别。',
+                  style: TextStyle(
+                    fontSize: 12,
+                    height: 1.5,
+                    color: tokens.textSecondary,
                   ),
                 ),
-              ],
+              ),
+              RepaintBoundary(
+                child: _ProfileEditorCard(
+                  tokens: tokens,
+                  profile: avatarPreview,
+                  nicknameController: _nicknameController,
+                  bioController: _bioController,
+                  onAvatarTap: _openAvatarSheet,
+                ),
+              ),
+              const SizedBox(height: 12),
+              _ChoiceCard(
+                tokens: tokens,
+                title: '性别表达',
+                hint: '用于控制推荐范围',
+                options: _genders,
+                selection: _gender,
+              ),
+              AppCard(
+                highlight: true,
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Row(
+                      children: <Widget>[
+                        Container(
+                          width: 32,
+                          height: 32,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: tokens.primary.withOpacity(.11),
+                            borderRadius: BorderRadius.circular(tokens.radiusXs),
+                          ),
+                          child: Icon(
+                            Icons.photo_camera_front_rounded,
+                            size: 17,
+                            color: tokens.primary,
+                          ),
+                        ),
+                        const SizedBox(width: 9),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              const Text(
+                                '拍照辅助识别（可选）',
+                                style: TextStyle(
+                                  fontSize: 14.5,
+                                  fontWeight: FontWeight.w900,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                '没把握时拍一张，自动填入下方脸型、头型与发质，也可以直接手动选择',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: tokens.textSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 11),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: _openPhotoDiagnosis,
+                        icon: const Icon(Icons.camera_alt_outlined, size: 17),
+                        label: const Text('拍照辅助识别 / 重新识别'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              _ChoiceCard(
+                tokens: tokens,
+                title: '脸型',
+                hint: '不确定可以选“不确定”，之后再来校准',
+                options: faceShapeNames,
+                selection: _faceShape,
+              ),
+              _ChoiceCard(
+                tokens: tokens,
+                title: '头型',
+                hint: '看侧面：后脑弧度、颅顶高度、左右对称',
+                options: headShapeNames,
+                selection: _headShape,
+              ),
+              _ChoiceCard(
+                tokens: tokens,
+                title: '发质',
+                hint: '决定产品用量与吹风方式',
+                options: textureNames,
+                selection: _hairTexture,
+              ),
+              _ChoiceCard(
+                tokens: tokens,
+                title: '当前长度',
+                hint: '按干发状态判断',
+                options: _lengths,
+                selection: _hairLength,
+              ),
+              _ChoiceCard(
+                tokens: tokens,
+                title: '最常见场合',
+                hint: '影响首页推荐排序',
+                options: _occasions,
+                selection: _occasion,
+              ),
+              AppCard(
+                highlight: true,
+                elevated: false,
+                padding: const EdgeInsets.all(13),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Icon(Icons.lock_outline, size: 16, color: tokens.primary),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        '资料、头像与偏好只保存在本机，不会上传。拍照识别同样在本机离线完成（不上传照片、不联网），结果仅用于推荐排序和工艺提示。',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          height: 1.6,
+                          color: tokens.textSecondary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      bottomNavigationBar: StickyActionBar(
+        hint: '资料与偏好只保存在本机',
+        child: FilledButton.icon(
+          onPressed: _saving ? null : _save,
+          icon: const Icon(Icons.check_rounded, size: 18),
+          label: Text(_saving ? '保存中…' : '保存档案'),
+        ),
+      ),
+    );
+  }
+}
+
+class _ProfileEditorCard extends StatelessWidget {
+  const _ProfileEditorCard({
+    required this.tokens,
+    required this.profile,
+    required this.nicknameController,
+    required this.bioController,
+    required this.onAvatarTap,
+  });
+
+  final StyleTokens tokens;
+  final UserProfile profile;
+  final TextEditingController nicknameController;
+  final TextEditingController bioController;
+  final VoidCallback onAvatarTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return AppCard(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
+      radius: tokens.radius,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              UserAvatar(
+                profile: profile,
+                size: 68,
+                showEditBadge: true,
+                onTap: onAvatarTap,
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    const Text(
+                      '个人资料',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      '换一张头像，或告诉我们怎么称呼你',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        height: 1.5,
+                        color: tokens.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    TextButton.icon(
+                      onPressed: onAvatarTap,
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        minimumSize: const Size(0, 36),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        visualDensity: VisualDensity.compact,
+                      ),
+                      icon: const Icon(Icons.photo_library_outlined, size: 16),
+                      label: Text(profile.hasAvatar ? '更换头像' : '选择头像'),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: nicknameController,
+            maxLength: 20,
+            textInputAction: TextInputAction.next,
+            decoration: const InputDecoration(
+              labelText: '用户名',
+              hintText: '怎么称呼你',
+              prefixIcon: Icon(Icons.person_outline_rounded, size: 20),
+              counterText: '',
+            ),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: bioController,
+            maxLength: 48,
+            maxLines: 2,
+            minLines: 1,
+            decoration: const InputDecoration(
+              labelText: '个性签名',
+              hintText: '例如：正在找适合自己的轮廓',
+              prefixIcon: Icon(Icons.edit_note_rounded, size: 20),
+              counterText: '',
             ),
           ),
         ],
       ),
-      bottomNavigationBar: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
-          child: FilledButton(
-            onPressed: _save,
-            child: const Text('保存档案'),
+    );
+  }
+}
+
+class _ChoiceCard extends StatelessWidget {
+  const _ChoiceCard({
+    required this.tokens,
+    required this.title,
+    required this.hint,
+    required this.options,
+    required this.selection,
+  });
+
+  final StyleTokens tokens;
+  final String title;
+  final String hint;
+  final List<String> options;
+  final ValueNotifier<String> selection;
+
+  @override
+  Widget build(BuildContext context) {
+    return RepaintBoundary(
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 6),
+          decoration: BoxDecoration(
+            color: tokens.card,
+            borderRadius: BorderRadius.circular(tokens.radius),
+            border: Border.all(color: tokens.outline),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Row(
+                children: <Widget>[
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      hint,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: tokens.textSecondary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              ValueListenableBuilder<String>(
+                valueListenable: selection,
+                builder: (BuildContext context, String selected, Widget? _) {
+                  return Wrap(
+                    spacing: 8,
+                    runSpacing: 2,
+                    children: options
+                        .map(
+                          (String item) => SoftChip(
+                            label: item,
+                            selected: selected == item,
+                            onTap: () => selection.value = item,
+                          ),
+                        )
+                        .toList(growable: false),
+                  );
+                },
+              ),
+            ],
           ),
         ),
       ),
@@ -557,8 +1119,9 @@ class FavoritesScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final AppState state = context.watchAppState;
-    final StyleTokens tokens = tokensFor(state.style);
+    context.select<AppState, String>((AppState s) => s.favoriteSignature);
+    final AppState state = context.readAppState;
+    final StyleTokens tokens = tokensFor(context.watchStyle);
     final List<Hairstyle> favorites = state.favoriteHairstyles;
     return AppScaffold(
       title: '我的收藏',
@@ -600,8 +1163,8 @@ class FavoritesScreen extends StatelessWidget {
                   child: GridView.builder(
                     padding: const EdgeInsets.all(16),
                     gridDelegate:
-                        const SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 2,
+                        const SliverGridDelegateWithMaxCrossAxisExtent(
+                      maxCrossAxisExtent: 220,
                       mainAxisSpacing: 12,
                       crossAxisSpacing: 12,
                       childAspectRatio: .68,
@@ -632,73 +1195,198 @@ class AboutScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final StyleTokens tokens = tokensFor(context.watchStyle);
+    final AppState state = context.readAppState;
+    final Color onHero = tokens.isDark ? tokens.onPrimary : Colors.white;
     return AppScaffold(
       title: '关于型迹',
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 30),
         children: <Widget>[
           Container(
-            padding: const EdgeInsets.all(22),
+            padding: const EdgeInsets.fromLTRB(18, 18, 18, 18),
             decoration: BoxDecoration(
-              color: tokens.primary,
+              gradient: tokens.brandGradient,
               borderRadius: BorderRadius.circular(tokens.radius),
+              boxShadow: tokens.shadow,
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            child: Row(
               children: <Widget>[
-                Text(
-                  '型迹 StyleTrace',
-                  style: TextStyle(
-                    color: tokens.onPrimary,
-                    fontSize: 24,
-                    fontWeight: FontWeight.w900,
+                StyleTraceMark(size: 56, dark: tokens.isDark),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        '型迹 - 发型适配与打卡',
+                        style: TextStyle(
+                          color: onHero,
+                          fontSize: 21,
+                          height: 1.2,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: -.3,
+                        ),
+                      ),
+                      const SizedBox(height: 5),
+                      Text(
+                        'STYLETRACE · 找到发型，留下轨迹',
+                        style: TextStyle(
+                          color: onHero.withOpacity(.82),
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: .8,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        '先看脸型头型，再选发型，照着做出来，并记录每一次真实效果。',
+                        style: TextStyle(
+                          color: onHero.withOpacity(.9),
+                          fontSize: 12,
+                          height: 1.6,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 6),
+              ],
+            ),
+          ),
+          const SizedBox(height: 20),
+          const SectionHeader(title: '应用信息', eyebrow: 'APP INFO'),
+          const SizedBox(height: 10),
+          AppCard(
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+            radius: tokens.radius,
+            child: Column(
+              children: <Widget>[
+                _AboutRow(tokens: tokens, label: '应用名称', value: kAppDisplayName),
+                _divider(tokens),
+                _AboutRow(
+                  tokens: tokens,
+                  label: '版本号',
+                  value: '$kAppVersionName（Build $kAppVersionCode）',
+                ),
+                _divider(tokens),
+                _AboutRow(
+                  tokens: tokens,
+                  label: '应用包名',
+                  value: kAppBundleName,
+                ),
+                _divider(tokens),
+                _AboutRow(tokens: tokens, label: '开发者', value: kAppOperator),
+                _divider(tokens),
+                _AboutRow(
+                  tokens: tokens,
+                  label: '发型库',
+                  value: '${state.hairstyles.length} 款 · 10 套工艺',
+                ),
+                _divider(tokens),
+                _AboutRow(
+                  tokens: tokens,
+                  label: '适配维度',
+                  value: '脸型 / 头型 / 发质 / 长度 / 场景',
+                ),
+                _divider(tokens),
+                _AboutRow(
+                  tokens: tokens,
+                  label: '数据存储',
+                  value: '仅本机 · 无需登录',
+                ),
+                _divider(tokens),
+                _AboutRow(
+                  tokens: tokens,
+                  label: '联系邮箱',
+                  value: kContactEmail,
+                  trailing: IconButton(
+                    onPressed: () => copyContactEmail(context),
+                    tooltip: '复制邮箱',
+                    visualDensity: VisualDensity.compact,
+                    icon: Icon(
+                      Icons.copy_rounded,
+                      size: 16,
+                      color: tokens.primary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 20),
+          const SectionHeader(title: '协议与反馈', eyebrow: 'LEGAL'),
+          const SizedBox(height: 10),
+          AppListGroup(
+            children: <Widget>[
+              AppListTile(
+                icon: Icons.description_outlined,
+                title: '用户协议',
+                subtitle: '版本 $kLegalVersionLabel · 更新于 $kLegalUpdatedDate',
+                onTap: () => openLegalDoc(context, userAgreement),
+              ),
+              AppListTile(
+                icon: Icons.privacy_tip_outlined,
+                title: '隐私政策',
+                subtitle: '版本 $kLegalVersionLabel · 更新于 $kLegalUpdatedDate',
+                onTap: () => openLegalDoc(context, privacyPolicy),
+              ),
+              AppListTile(
+                icon: Icons.mail_outline_rounded,
+                title: '联系我们与问题反馈',
+                subtitle: kContactEmail,
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(builder: (_) => const ContactScreen()),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 20),
+          const SectionHeader(title: '隐私承诺', eyebrow: 'PRIVACY'),
+          const SizedBox(height: 10),
+          AppCard(
+            highlight: true,
+            elevated: false,
+            padding: const EdgeInsets.fromLTRB(14, 13, 14, 13),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Icon(Icons.lock_outline_rounded,
+                    size: 17, color: tokens.primary),
+                const SizedBox(width: 9),
+                Expanded(
+                  child: Text(
+                    '不收集账号、不要求登录、不上传照片。偏好、收藏、浏览与打卡记录只写入本机应用目录，卸载后随应用一起删除；拍照诊断在本机离线完成。',
+                    style: TextStyle(
+                      fontSize: 12,
+                      height: 1.7,
+                      color: tokens.textSecondary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 22),
+          Center(
+            child: Column(
+              children: <Widget>[
                 Text(
                   '找到发型，留下轨迹',
                   style: TextStyle(
-                    color: tokens.onPrimary.withOpacity(.75),
-                    fontSize: 13,
-                  ),
-                ),
-                const SizedBox(height: 18),
-                Text(
-                  '把“想换发型”拆成可执行的步骤：先看脸型与头型，再选款式，最后按步骤做出来，并记录每一次真实效果。',
-                  style: TextStyle(
-                    color: tokens.onPrimary.withOpacity(.85),
-                    height: 1.7,
+                    color: tokens.textPrimary,
                     fontSize: 12.5,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 1,
+                  ),
+                ),
+                const SizedBox(height: 5),
+                Text(
+                  '© 2026 $kAppDisplayName · $kLegalVersionLabel',
+                  style: TextStyle(
+                    color: tokens.textSecondary,
+                    fontSize: 11,
                   ),
                 ),
               ],
-            ),
-          ),
-          const SizedBox(height: 16),
-          AppCard(
-            child: Column(
-              children: <Widget>[
-                _row(tokens, '版本', '1.0.0'),
-                Divider(color: tokens.outline, height: 24),
-                _row(tokens, '发型库', '116 款 · 10 套工艺'),
-                Divider(color: tokens.outline, height: 24),
-                _row(tokens, '数据存储', '仅本机 · 不联网'),
-                Divider(color: tokens.outline, height: 24),
-                _row(tokens, '适配维度', '脸型 / 头型 / 发质 / 长度 / 场景'),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-          const SectionHeader(title: '隐私说明', eyebrow: 'PRIVACY'),
-          const SizedBox(height: 8),
-          AppCard(
-            child: Text(
-              'App 不收集账号、不要求登录、不上传照片。打卡照片与档案只写入本机应用目录，卸载后随应用一起删除。',
-              style: TextStyle(
-                color: tokens.textSecondary,
-                fontSize: 12.5,
-                height: 1.7,
-              ),
             ),
           ),
         ],
@@ -706,19 +1394,51 @@ class AboutScreen extends StatelessWidget {
     );
   }
 
-  Widget _row(StyleTokens tokens, String label, String value) {
-    return Row(
-      children: <Widget>[
-        Text(label, style: TextStyle(color: tokens.textSecondary, fontSize: 12.5)),
-        const Spacer(),
-        Flexible(
-          child: Text(
-            value,
-            textAlign: TextAlign.right,
-            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+  Widget _divider(StyleTokens tokens) =>
+      Divider(height: 1, color: tokens.outline.withOpacity(.8));
+}
+
+class _AboutRow extends StatelessWidget {
+  const _AboutRow({
+    required this.tokens,
+    required this.label,
+    required this.value,
+    this.trailing,
+  });
+
+  final StyleTokens tokens;
+  final String label;
+  final String value;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.symmetric(vertical: trailing == null ? 12 : 6),
+      child: Row(
+        children: <Widget>[
+          Text(
+            label,
+            style: TextStyle(color: tokens.textSecondary, fontSize: 12.5),
           ),
-        ),
-      ],
+          const SizedBox(width: 14),
+          Expanded(
+            child: Text(
+              value,
+              textAlign: TextAlign.right,
+              style: const TextStyle(
+                fontSize: 12.5,
+                height: 1.45,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          if (trailing != null) ...<Widget>[
+            const SizedBox(width: 4),
+            trailing!,
+          ],
+        ],
+      ),
     );
   }
 }

@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -15,6 +17,7 @@ class AppScaffold extends StatelessWidget {
     this.floatingActionButton,
     this.bottom,
     this.leading,
+    this.maxContentWidth = 720,
   });
 
   final String title;
@@ -23,6 +26,9 @@ class AppScaffold extends StatelessWidget {
   final Widget? floatingActionButton;
   final Widget? bottom;
   final Widget? leading;
+
+  /// 平板/横屏时限制正文最大宽度，避免长文本与卡片被拉得过宽。
+  final double maxContentWidth;
 
   @override
   Widget build(BuildContext context) {
@@ -33,7 +39,12 @@ class AppScaffold extends StatelessWidget {
         actions: actions,
         leading: leading,
       ),
-      body: body,
+      body: Center(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: maxContentWidth),
+          child: body,
+        ),
+      ),
       bottomNavigationBar: bottom,
       floatingActionButton: floatingActionButton,
       backgroundColor: tokens.background,
@@ -114,16 +125,16 @@ class Eyebrow extends StatelessWidget {
       text.toUpperCase(),
       style: TextStyle(
         color: tint,
-        fontSize: 9.5,
+        fontSize: 10.5,
         fontWeight: FontWeight.w900,
-        letterSpacing: 1.6,
+        letterSpacing: 1.4,
       ),
     );
     if (icon == null) return label;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
-        Icon(icon, size: 12, color: tint),
+        ExcludeSemantics(child: Icon(icon, size: 12, color: tint)),
         const SizedBox(width: 5),
         label,
       ],
@@ -211,32 +222,150 @@ class _SectionAction extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final StyleTokens tokens = tokensFor(context.watchStyle);
-    return Material(
-      color: tokens.tintFill,
-      borderRadius: BorderRadius.circular(tokens.radiusPill),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(tokens.radiusPill),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(11, 6, 8, 6),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              Text(
-                label,
-                style: TextStyle(
-                  color: tokens.primary,
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w800,
+    return Semantics(
+      button: true,
+      label: label,
+      child: ExcludeSemantics(
+        child: Material(
+          color: tokens.tintFill,
+          borderRadius: BorderRadius.circular(tokens.radiusPill),
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(tokens.radiusPill),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 44, minWidth: 44),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: <Widget>[
+                    Text(
+                      label,
+                      style: TextStyle(
+                        color: tokens.primary,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(width: 2),
+                    Icon(Icons.arrow_forward, size: 13, color: tokens.primary),
+                  ],
                 ),
               ),
-              const SizedBox(width: 2),
-              Icon(Icons.arrow_forward, size: 12, color: tokens.primary),
-            ],
+            ),
           ),
         ),
       ),
     );
+  }
+}
+
+/// 个人头像：有本地图片时裁圆显示，否则用昵称首字做纸面字母头像。
+class UserAvatar extends StatelessWidget {
+  const UserAvatar({
+    super.key,
+    required this.profile,
+    this.size = 64,
+    this.onTap,
+    this.showEditBadge = false,
+  });
+
+  final UserProfile profile;
+  final double size;
+  final VoidCallback? onTap;
+  final bool showEditBadge;
+
+  String get _initial {
+    final String name = profile.nickname.trim();
+    if (name.isEmpty) return '型';
+    return String.fromCharCode(name.runes.first);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final StyleTokens tokens = tokensFor(context.watchStyle);
+    final double dpr = MediaQuery.of(context).devicePixelRatio;
+    final int cacheSize = (size * dpr).round().clamp(96, 512);
+    final Widget fallback = Container(
+      color: tokens.tintFill,
+      alignment: Alignment.center,
+      child: Text(
+        _initial,
+        style: TextStyle(
+          color: tokens.primary,
+          fontSize: size * .38,
+          fontWeight: FontWeight.w900,
+          height: 1,
+        ),
+      ),
+    );
+    final String? path = profile.avatarPath;
+    Widget circle = ClipOval(
+      child: SizedBox(
+        width: size,
+        height: size,
+        child: path != null && path.isNotEmpty
+            ? Image.file(
+                File(path),
+                fit: BoxFit.cover,
+                cacheWidth: cacheSize,
+                cacheHeight: cacheSize,
+                gaplessPlayback: true,
+                filterQuality: FilterQuality.medium,
+                errorBuilder: (_, __, ___) => fallback,
+              )
+            : fallback,
+      ),
+    );
+    if (showEditBadge) {
+      circle = Stack(
+        clipBehavior: Clip.none,
+        children: <Widget>[
+          circle,
+          Positioned(
+            right: -2,
+            bottom: -2,
+            child: Container(
+              width: size * .36,
+              height: size * .36,
+              decoration: BoxDecoration(
+                color: tokens.primary,
+                shape: BoxShape.circle,
+                border: Border.all(color: tokens.background, width: 2.5),
+              ),
+              child: Icon(
+                Icons.photo_camera_outlined,
+                size: size * .18,
+                color: tokens.onPrimary,
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+    Widget result = Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        border: Border.all(color: tokens.outline, width: 1),
+      ),
+      child: RepaintBoundary(child: circle),
+    );
+    if (onTap != null) {
+      result = Semantics(
+        button: true,
+        label: '${profile.nickname.trim().isEmpty ? '用户' : profile.nickname}的头像',
+        child: Material(
+          color: Colors.transparent,
+          shape: const CircleBorder(),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(onTap: onTap, child: result),
+        ),
+      );
+    }
+    return result;
   }
 }
 
@@ -262,50 +391,66 @@ class SoftChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final StyleTokens tokens = tokensFor(context.watchStyle);
     final Color active = color ?? tokens.primary;
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 180),
-      curve: Curves.easeOut,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(tokens.radiusPill),
-        boxShadow: selected ? tokens.shadow : null,
-      ),
-      child: Material(
-        color: selected ? active : tokens.surface,
-        borderRadius: BorderRadius.circular(tokens.radiusPill),
-        child: InkWell(
-          onTap: onTap,
+    // 视觉胶囊保持紧凑，但外层命中区域不小于 44×44，便于拇指点按。
+    final Widget pill = AnimatedScale(
+      scale: selected ? 1 : .96,
+      duration: AppMotion.of(context, AppMotion.fast),
+      curve: selected ? Curves.easeOutBack : AppMotion.enter,
+      child: AnimatedContainer(
+        duration: AppMotion.of(context, AppMotion.fast),
+        curve: AppMotion.enter,
+        padding: EdgeInsets.symmetric(
+          horizontal: dense ? 12 : 14,
+          vertical: dense ? 8 : 10,
+        ),
+        decoration: BoxDecoration(
+          color: selected ? active : tokens.surface,
           borderRadius: BorderRadius.circular(tokens.radiusPill),
-          child: Container(
-            padding: EdgeInsets.symmetric(
-              horizontal: dense ? 11 : 13,
-              vertical: dense ? 6 : 8,
-            ),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(tokens.radiusPill),
-              border: Border.all(
-                color: selected ? active : tokens.outline,
+          border: Border.all(
+            color: selected ? active : tokens.outline,
+            width: selected ? 1.4 : 1,
+          ),
+          boxShadow: selected ? tokens.shadow : null,
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            if (icon != null) ...<Widget>[
+              Icon(
+                icon,
+                size: dense ? 13 : 14,
+                color: selected ? tokens.onPrimary : tokens.textSecondary,
+              ),
+              const SizedBox(width: 5),
+            ],
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: dense ? 12 : 13,
+                fontWeight: FontWeight.w700,
+                color: selected ? tokens.onPrimary : tokens.textSecondary,
               ),
             ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                if (icon != null) ...<Widget>[
-                  Icon(
-                    icon,
-                    size: dense ? 12 : 13,
-                    color: selected ? tokens.onPrimary : tokens.textSecondary,
-                  ),
-                  const SizedBox(width: 5),
-                ],
-                Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: dense ? 11.5 : 12.5,
-                    fontWeight: FontWeight.w700,
-                    color: selected ? tokens.onPrimary : tokens.textSecondary,
-                  ),
-                ),
-              ],
+          ],
+        ),
+      ),
+    );
+    return Semantics(
+      button: onTap != null,
+      selected: selected,
+      label: label,
+      child: ExcludeSemantics(
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(tokens.radiusPill),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                minHeight: 44,
+                minWidth: 44,
+              ),
+              child: Center(widthFactor: 1, child: pill),
             ),
           ),
         ),
@@ -398,20 +543,25 @@ class FitScoreBadge extends StatelessWidget {
           color: onDark ? Colors.white24 : color.withOpacity(.36),
         ),
       ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          Icon(Icons.bolt_rounded, size: compact ? 10 : 11, color: color),
-          const SizedBox(width: 2),
-          Text(
-            '适配 $score',
-            style: TextStyle(
-              color: color,
-              fontSize: compact ? 9.5 : 10.5,
-              fontWeight: FontWeight.w900,
-            ),
+      child: Semantics(
+        label: '适配分 $score',
+        child: ExcludeSemantics(
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Icon(Icons.bolt_rounded, size: compact ? 10 : 11, color: color),
+              const SizedBox(width: 2),
+              Text(
+                '适配 $score',
+                style: TextStyle(
+                  color: color,
+                  fontSize: compact ? 10 : 11,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
@@ -441,35 +591,43 @@ class FitRing extends StatelessWidget {
             : score >= 74
                 ? tokens.primary
                 : tokens.warning);
-    return SizedBox(
-      width: size,
-      height: size,
-      child: CustomPaint(
-        painter: _RingPainter(
-          progress: (score.clamp(40, 100) - 40) / 60,
-          color: tint,
-          track: tokens.outline,
-        ),
-        child: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              Text(
-                '$score',
-                style: TextStyle(
-                  fontSize: size * .3,
-                  height: 1,
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: -.5,
-                  color: tint,
-                ),
+    return Semantics(
+      label: '$label $score 分',
+      child: RepaintBoundary(
+        child: SizedBox(
+          width: size,
+          height: size,
+          child: CustomPaint(
+            painter: _RingPainter(
+              progress: (score.clamp(40, 100) - 40) / 60,
+              color: tint,
+              track: tokens.outline,
+            ),
+            child: Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Text(
+                    '$score',
+                    style: TextStyle(
+                      fontSize: size * .3,
+                      height: 1,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: -.5,
+                      color: tint,
+                    ),
+                  ),
+                  const SizedBox(height: 1),
+                  Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: size * .13,
+                      color: tokens.textSecondary,
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(height: 1),
-              Text(
-                label,
-                style: TextStyle(fontSize: size * .13, color: tokens.textSecondary),
-              ),
-            ],
+            ),
           ),
         ),
       ),
@@ -603,7 +761,8 @@ class StyleChips extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final AppState state = context.watchAppState;
+    final AppStyle current = context.watchStyle;
+    final AppState state = context.readAppState;
     if (compact) {
       return Wrap(
         spacing: 8,
@@ -612,7 +771,7 @@ class StyleChips extends StatelessWidget {
           for (final AppStyle style in AppStyle.values)
             SoftChip(
               label: styleLabel(style),
-              selected: state.style == style,
+              selected: current == style,
               dense: true,
               onTap: () => state.setStyle(style),
             ),
@@ -625,7 +784,7 @@ class StyleChips extends StatelessWidget {
           Expanded(
             child: _StylePreviewTile(
               style: style,
-              selected: state.style == style,
+              selected: current == style,
               onTap: () => state.setStyle(style),
             ),
           ),
@@ -657,7 +816,7 @@ class _StylePreviewTile extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(tokens.radiusSm),
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
+          duration: AppMotion.of(context, AppMotion.base),
           padding: const EdgeInsets.all(7),
           decoration: BoxDecoration(
             color: tokens.card,
@@ -718,7 +877,14 @@ class _StylePreviewTile extends StatelessWidget {
 }
 
 extension StyleContext on BuildContext {
-  AppStyle get watchStyle => watch<AppState>().style;
+  /// 只订阅主题：优先读 StyleScope（切主题才重建），
+  /// 没有 StyleScope 的独立测试场景回退到 Provider。
+  AppStyle get watchStyle {
+    final StyleScope? scope = StyleScope.maybeOf(this);
+    if (scope != null) return scope.style;
+    return watch<AppState>().style;
+  }
+
   AppState get watchAppState => watch<AppState>();
   AppState get readAppState => read<AppState>();
 }
@@ -728,7 +894,7 @@ String styleLabel(AppStyle style) {
     case AppStyle.editorial:
       return '杂志编辑';
     case AppStyle.warm:
-      return '温润日常';
+      return '苔绿雾白';
     case AppStyle.dark:
       return '暗色灵感';
   }
@@ -783,6 +949,8 @@ class HairThumb extends StatelessWidget {
     this.radius,
     this.monogram = true,
     this.fit = BoxFit.cover,
+    this.cacheWidth,
+    this.filterQuality = FilterQuality.low,
   });
 
   final Hairstyle hairstyle;
@@ -792,10 +960,20 @@ class HairThumb extends StatelessWidget {
   final bool monogram;
   final BoxFit fit;
 
+  /// 解码宽度（物理像素）。不传时按控件逻辑宽度 × 设备像素比计算，
+  /// 小缩略图不再按 640px 解码，显著降低图片内存占用。
+  final int? cacheWidth;
+  final FilterQuality filterQuality;
+
   @override
   Widget build(BuildContext context) {
     final StyleTokens tokens = tokensFor(context.watchStyle);
     final double r = radius ?? tokens.radiusSm;
+    final double dpr = MediaQuery.of(context).devicePixelRatio;
+    final int decodedWidth = cacheWidth ??
+        (width != null && width!.isFinite && width! > 0
+            ? (width! * dpr).round().clamp(96, 1280)
+            : 640);
     return ClipRRect(
       borderRadius: BorderRadius.circular(r),
       child: SizedBox(
@@ -828,7 +1006,10 @@ class HairThumb extends StatelessWidget {
             Image.asset(
               tutorialStepAsset(hairstyle.id, 5),
               fit: fit,
-              cacheWidth: 640,
+              cacheWidth: decodedWidth,
+              filterQuality: filterQuality,
+              gaplessPlayback: true,
+              excludeFromSemantics: true,
               errorBuilder: (_, __, ___) => const SizedBox.shrink(),
             ),
           ],
@@ -857,165 +1038,191 @@ class HairstyleCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final StyleTokens tokens = tokensFor(context.watchStyle);
-    final AppState state = context.watchAppState;
-    final bool favorite = state.isFavorite(hairstyle.id);
+    // 精确订阅：只有本卡片的收藏态/适配分变化时才重建。
+    final bool favorite = context.select<AppState, bool>(
+      (AppState state) => state.isFavorite(hairstyle.id),
+    );
+    final int score = context.select<AppState, int>(
+      (AppState state) => state.fitScore(hairstyle),
+    );
+    final AppState state = context.readAppState;
     final CraftGuide guide = guideForHairstyle(hairstyle);
-    final int score = state.fitScore(hairstyle);
-    return AppCard(
-      onTap: onTap,
-      padding: EdgeInsets.zero,
-      radius: tokens.radius,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    final Widget imageArea = RepaintBoundary(
+      child: Stack(
+        fit: StackFit.expand,
         children: <Widget>[
-          SizedBox(
-            height: imageHeight ?? 168,
-            child: Stack(
-              fit: StackFit.expand,
-              children: <Widget>[
-                HairThumb(hairstyle: hairstyle, radius: 0),
-                Container(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: <Color>[
-                        Colors.black.withOpacity(.28),
-                        Colors.transparent,
-                        Colors.black.withOpacity(.78),
-                      ],
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      stops: const <double>[0, .42, 1],
-                    ),
-                  ),
-                ),
-                if (showFit)
-                  Positioned(
-                    top: 9,
-                    left: 9,
-                    child: FitScoreBadge(
-                      score: score,
-                      compact: true,
-                      onDark: true,
-                    ),
-                  ),
-                if (showFavorite)
-                  Positioned(
-                    top: 7,
-                    right: 7,
-                    child: Material(
-                      color: Colors.black.withOpacity(.28),
-                      shape: const CircleBorder(),
-                      child: InkWell(
-                        customBorder: const CircleBorder(),
-                        onTap: () => toggleFavoriteWithConfirm(
-                          context,
-                          state,
-                          hairstyle,
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.all(6),
-                          child: Icon(
-                            favorite ? Icons.favorite : Icons.favorite_border,
-                            size: 15,
-                            color: favorite
-                                ? const Color(0xFFFF8A9B)
-                                : Colors.white,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                Positioned(
-                  left: 11,
-                  right: 11,
-                  bottom: 10,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Text(
-                        hairstyle.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w900,
-                          fontSize: 16,
-                          letterSpacing: -.2,
-                          shadows: <Shadow>[
-                            Shadow(color: Colors.black54, blurRadius: 8),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        '${guide.steps.length} 步 · ${hairstyle.minutes} 分钟',
-                        style: TextStyle(
-                          color: Colors.white.withOpacity(.86),
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+          HairThumb(hairstyle: hairstyle, radius: 0),
+          // 顶部/底部暗角用于压住白字，保证图片上的文字可读性。
+          const DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: <Color>[
+                  Color(0x47000000),
+                  Color(0x00000000),
+                  Color(0xC7000000),
+                ],
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                stops: <double>[0, .42, 1],
+              ),
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+          if (showFit)
+            Positioned(
+              top: 9,
+              left: 9,
+              child: FitScoreBadge(
+                score: score,
+                compact: true,
+                onDark: true,
+              ),
+            ),
+          if (showFavorite)
+            Positioned(
+              top: 2,
+              right: 2,
+              child: Semantics(
+                button: true,
+                label: favorite ? '取消收藏 ${hairstyle.name}' : '收藏 ${hairstyle.name}',
+                child: Material(
+                  color: Colors.white.withOpacity(.92),
+                  shape: const CircleBorder(),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    customBorder: const CircleBorder(),
+                    onTap: () => toggleFavoriteWithConfirm(
+                      context,
+                      state,
+                      hairstyle,
+                    ),
+                    // 44×44 命中区域，图标视觉尺寸保持不变。
+                    child: SizedBox(
+                      width: 44,
+                      height: 44,
+                      child: Icon(
+                        favorite ? Icons.favorite : Icons.favorite_border,
+                        size: 16,
+                        color: favorite ? tokens.primary : tokens.textPrimary,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          Positioned(
+            left: 11,
+            right: 11,
+            bottom: 10,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 Text(
-                  hairstyle.subtitle,
+                  hairstyle.name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: tokens.textSecondary,
-                    fontSize: 11.5,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w900,
+                    fontSize: 16,
+                    letterSpacing: -.2,
+                    shadows: <Shadow>[
+                      Shadow(color: Colors.black54, blurRadius: 8),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 8),
-                Row(
-                  children: <Widget>[
-                    ...hairstyle.tags.take(2).map(
-                          (String tag) => Padding(
-                            padding: const EdgeInsets.only(right: 5),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 7,
-                                vertical: 3,
-                              ),
-                              decoration: BoxDecoration(
-                                color: tokens.surfaceMuted,
-                                borderRadius:
-                                    BorderRadius.circular(tokens.radiusPill),
-                              ),
-                              child: Text(
-                                tag,
-                                style: TextStyle(
-                                  fontSize: 10,
-                                  color: tokens.textSecondary,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                    const Spacer(),
-                    Text(
-                      difficultyLabel(hairstyle.difficulty),
-                      style: TextStyle(
-                        color: tokens.textSecondary,
-                        fontSize: 9.5,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ],
+                const SizedBox(height: 2),
+                Text(
+                  '${guide.steps.length} 步 · ${hairstyle.minutes} 分钟',
+                  style: const TextStyle(
+                    color: Color(0xDBFFFFFF),
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ],
             ),
           ),
         ],
+      ),
+    );
+    return RepaintBoundary(
+      child: AppCard(
+        onTap: onTap,
+        padding: EdgeInsets.zero,
+        radius: tokens.radius,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            if (imageHeight != null)
+              SizedBox(height: imageHeight, child: imageArea)
+            else
+              Expanded(child: imageArea),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    hairstyle.subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: tokens.textSecondary,
+                      fontSize: 12,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: Row(
+                          children: <Widget>[
+                            for (final String tag in hairstyle.tags.take(2))
+                              Flexible(
+                                child: Padding(
+                                  padding: const EdgeInsets.only(right: 5),
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 7,
+                                      vertical: 3,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: tokens.surfaceMuted,
+                                      borderRadius: BorderRadius.circular(
+                                        tokens.radiusPill,
+                                      ),
+                                    ),
+                                    child: Text(
+                                      tag,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 10.5,
+                                        color: tokens.textSecondary,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        difficultyLabel(hairstyle.difficulty),
+                        style: TextStyle(
+                          color: tokens.textSecondary,
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -1278,7 +1485,7 @@ class MetricStrip extends StatelessWidget {
                   Text(
                     items[index].label,
                     style: TextStyle(
-                      fontSize: 10,
+                      fontSize: 11,
                       color: tokens.textSecondary,
                       fontWeight: FontWeight.w600,
                     ),

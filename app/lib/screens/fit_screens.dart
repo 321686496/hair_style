@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../fit_guides.dart';
 import '../models.dart';
@@ -7,6 +8,7 @@ import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/fit_visuals.dart';
 import 'core_screens.dart';
+import 'diagnosis_screen.dart';
 
 enum FitKind { face, head, texture }
 
@@ -16,8 +18,10 @@ class FitGuideScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final StyleTokens tokens = tokensFor(context.watchStyle);
-    final AppState state = context.watchAppState;
-    final UserPreferences prefs = state.preferences;
+    // 只订阅偏好：收藏/浏览/打卡等状态变化不会重建整个诊断页。
+    final UserPreferences prefs = context.select<AppState, UserPreferences>(
+      (AppState state) => state.preferences,
+    );
     return DefaultTabController(
       length: 3,
       child: Scaffold(
@@ -53,6 +57,142 @@ class FitGuideScreen extends StatelessWidget {
             _HeadTab(current: prefs.headShape),
             _TextureTab(current: prefs.hairTexture),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 诊断入口：用相机识别代替让用户对照选项挑选。
+class _PhotoDiagnosisBanner extends StatelessWidget {
+  const _PhotoDiagnosisBanner({required this.focus, required this.onDone});
+
+  final FitKind focus;
+  final VoidCallback onDone;
+
+  @override
+  Widget build(BuildContext context) {
+    final StyleTokens tokens = tokensFor(context.watchStyle);
+    final UserPreferences prefs = context.select<AppState, UserPreferences>(
+      (AppState state) => state.preferences,
+    );
+    final bool hasFace = prefs.faceShape != '不限' && prefs.faceShape != '不确定';
+    final bool hasHead = prefs.headShape != '不限' && prefs.headShape != '不确定';
+    final bool hasTexture =
+        prefs.hairTexture != '不限' && prefs.hairTexture != '不确定';
+    final String focusText = focus == FitKind.face
+        ? '正脸识别脸型 + 发质'
+        : focus == FitKind.head
+            ? '侧面 + 后脑识别头型'
+            : '正脸发丝纹理识别发质';
+    return Container(
+      padding: const EdgeInsets.all(15),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(tokens.radius),
+        gradient: LinearGradient(
+          colors: <Color>[
+            tokens.primary,
+            Color.lerp(tokens.primary, tokens.accent, .48)!,
+          ],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              const Icon(Icons.photo_camera_front_rounded,
+                  size: 18, color: Colors.white),
+              const SizedBox(width: 6),
+              const Expanded(
+                child: Text(
+                  '拍 3 张照片，自动识别你的型',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: Colors.white.withOpacity(.16),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: const <Widget>[
+                    Icon(Icons.cloud_off_rounded, size: 11, color: Colors.white),
+                    SizedBox(width: 3),
+                    Text(
+                      '本机离线',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            '不用自己对照选项去选：按引导拍$focusText，像素分析全部在手机内完成，不上传、不联网。',
+            style: const TextStyle(
+              color: Color(0xE6FFFFFF),
+              fontSize: 11.5,
+              height: 1.55,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: <Widget>[
+              _bannerChip('脸型', hasFace ? prefs.faceShape : '待识别'),
+              _bannerChip('头型', hasHead ? prefs.headShape : '待识别'),
+              _bannerChip('发质', hasTexture ? prefs.hairTexture : '待识别'),
+            ],
+          ),
+          const SizedBox(height: 11),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor: Colors.white,
+                foregroundColor: tokens.primary,
+                minimumSize: const Size(0, 46),
+              ),
+              onPressed: onDone,
+              icon: const Icon(Icons.camera_alt_rounded, size: 18),
+              label: Text(hasFace && hasHead && hasTexture ? '重新拍照识别' : '开始拍照识别'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _bannerChip(String label, String value) {
+    final bool pending = value == '待识别';
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+      decoration: BoxDecoration(
+        color: Colors.white.withOpacity(pending ? .10 : .18),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: Colors.white24),
+      ),
+      child: Text(
+        '$label · $value',
+        style: const TextStyle(
+          color: Colors.white,
+          fontSize: 10.5,
+          fontWeight: FontWeight.w700,
         ),
       ),
     );
@@ -107,7 +247,7 @@ class _GuideIntro extends StatelessWidget {
                 Text(
                   body,
                   style: const TextStyle(
-                    color: Colors.white70,
+                    color: Color(0xE6FFFFFF),
                     fontSize: 11.5,
                     height: 1.55,
                   ),
@@ -135,7 +275,7 @@ class _GuideIntro extends StatelessWidget {
                 ),
                 Text(
                   metricLabel,
-                  style: const TextStyle(color: Colors.white70, fontSize: 9),
+                  style: const TextStyle(color: Color(0xE6FFFFFF), fontSize: 9),
                 ),
               ],
             ),
@@ -157,6 +297,17 @@ class _FaceTab extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
       children: <Widget>[
+        _PhotoDiagnosisBanner(
+          focus: FitKind.face,
+          onDone: () {
+            Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const PhotoDiagnosisScreen(),
+              ),
+            );
+          },
+        ),
+        const SizedBox(height: 12),
         const _GuideIntro(
           title: '先看脸型，再看发型',
           body: '脸型决定“哪里要收、哪里要补”。同样的短发，圆脸要拉高，长脸要留宽，剪法完全不同。',
@@ -223,7 +374,7 @@ class _FaceTab extends StatelessWidget {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  '不确定脸型？把头发全部向后梳，用后摄在正前方 1 米处拍一张，量额头、颧骨、下颌三处宽度：最宽的是哪一处，决定了你的主轮廓。',
+                  '想确认自己的脸型？点上方「开始拍照识别」按引导拍一张正脸照，系统在本机自动算出脸型与发质，无需手动对照。',
                   style: TextStyle(
                     fontSize: 11.5,
                     height: 1.65,
@@ -250,6 +401,17 @@ class _HeadTab extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
       children: <Widget>[
+        _PhotoDiagnosisBanner(
+          focus: FitKind.head,
+          onDone: () {
+            Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const PhotoDiagnosisScreen(),
+              ),
+            );
+          },
+        ),
+        const SizedBox(height: 12),
         const _GuideIntro(
           title: '头型决定“后面怎么剪”',
           body: '脸型看正面，头型看侧面和后脑。扁头、尖头、宽头需要完全不同的体积分配，否则正面好看、侧面翻车。',
@@ -316,7 +478,7 @@ class _HeadTab extends StatelessWidget {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  '自测头型：手指贴着头皮从后颈向上摸到头顶，感受后脑是凸、是平还是有一侧更饱满；再侧对镜子看耳上到后脑的弧线。',
+                  '想确认自己的头型？点上方「开始拍照识别」按引导拍侧面与后脑两张，系统在本机从轮廓弧度与对称度自动判断头型，无需手动选。',
                   style: TextStyle(
                     fontSize: 11.5,
                     height: 1.65,
@@ -343,6 +505,17 @@ class _TextureTab extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
       children: <Widget>[
+        _PhotoDiagnosisBanner(
+          focus: FitKind.texture,
+          onDone: () {
+            Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const PhotoDiagnosisScreen(),
+              ),
+            );
+          },
+        ),
+        const SizedBox(height: 12),
         const _GuideIntro(
           title: '发质决定“用什么、用多少”',
           body: '同一款发型，细软塌和粗硬多的做法相反：一个要撑根，一个要压服。先认清发质，再谈产品。',
@@ -430,7 +603,7 @@ class _TextureTab extends StatelessWidget {
                             child: Text(
                               trait,
                               style: TextStyle(
-                                fontSize: 10,
+                                fontSize: 11,
                                 color: tokens.textSecondary,
                               ),
                             ),
@@ -495,7 +668,7 @@ class _ProfileCard extends StatelessWidget {
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: 10,
+              fontSize: 11,
               height: 1.4,
               color: tokens.textSecondary,
             ),
@@ -525,9 +698,12 @@ class FitDetailScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final AppState state = context.watchAppState;
-    final StyleTokens tokens = tokensFor(state.style);
-    final UserPreferences prefs = state.preferences;
+    final StyleTokens tokens = tokensFor(context.watchStyle);
+    // 只订阅偏好（适配分与推荐结果都由它派生），其余状态变化不重建本页。
+    final UserPreferences prefs = context.select<AppState, UserPreferences>(
+      (AppState state) => state.preferences,
+    );
+    final AppState state = context.readAppState;
     FaceShapeProfile? face;
     HeadShapeProfile? head;
     TextureProfile? texture;
@@ -607,7 +783,7 @@ class FitDetailScreen extends StatelessWidget {
                       Text(
                         tagline,
                         style: const TextStyle(
-                          color: Colors.white70,
+                          color: Color(0xE6FFFFFF),
                           fontSize: 12,
                           height: 1.5,
                         ),
@@ -627,7 +803,7 @@ class FitDetailScreen extends StatelessWidget {
                           active ? '已设为我的档案' : '点下方按钮应用',
                           style: const TextStyle(
                             color: Colors.white,
-                            fontSize: 10,
+                            fontSize: 11,
                             fontWeight: FontWeight.w700,
                           ),
                         ),
@@ -813,7 +989,7 @@ class FitDetailScreen extends StatelessWidget {
                                   (String shape) => Text(
                                     shape,
                                     style: TextStyle(
-                                      fontSize: 9.5,
+                                      fontSize: 11,
                                       color: tokens.textSecondary,
                                     ),
                                   ),
@@ -1134,7 +1310,7 @@ class _DetailChecklistScreenState extends State<DetailChecklistScreen> {
                 const Text(
                   '和具体发型无关，但每一条都会直接影响最后的效果。建议第一次按顺序走一遍。',
                   style: TextStyle(
-                    color: Colors.white70,
+                    color: Color(0xE6FFFFFF),
                     fontSize: 11.5,
                     height: 1.55,
                   ),
@@ -1152,7 +1328,7 @@ class _DetailChecklistScreenState extends State<DetailChecklistScreen> {
                 const SizedBox(height: 6),
                 Text(
                   '已确认 $checked / $_total',
-                  style: const TextStyle(color: Colors.white70, fontSize: 10.5),
+                  style: const TextStyle(color: Color(0xE6FFFFFF), fontSize: 10.5),
                 ),
               ],
             ),
@@ -1266,7 +1442,7 @@ class _DetailChecklistScreenState extends State<DetailChecklistScreen> {
                                           Text(
                                             '判断：${entry.value.check}',
                                             style: TextStyle(
-                                              fontSize: 10,
+                                              fontSize: 11,
                                               height: 1.5,
                                               color: tokens.primary,
                                             ),

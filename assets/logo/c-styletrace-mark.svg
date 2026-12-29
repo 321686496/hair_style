@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" fill="none">
+  <!-- C · Monogram S：字母 S 用一条连续发丝曲线构成，末端圆点收尾 -->
+  <rect width="96" height="96" rx="24" fill="#101418"/>
+  <path d="M66.5 30.5C63 24.5 55.5 21.5 47.5 22.5C38 23.7 31.5 29.5 32 37C32.5 44.5 39.5 47.5 48 49.5C56.5 51.5 64 54.5 64.5 62C65 69.5 57.5 74.5 48 74.5C39.5 74.5 32.5 70.5 30 64" stroke="#F4F1EB" stroke-width="9" stroke-linecap="round"/>
+  <circle cx="30" cy="64" r="6.5" fill="#1F7A5C"/>
+</svg>

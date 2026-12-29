@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import 'package:flutter/services.dart';
 
 import '../models.dart';
@@ -8,7 +9,9 @@ import '../providers/app_state.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import 'checkin_screens.dart';
+import 'craft_flow_screen.dart';
 import 'craft_screen.dart';
+import 'diagnosis_screen.dart';
 import 'discovery_screens.dart';
 import 'fit_screens.dart';
 
@@ -55,6 +58,13 @@ class _HomeScreenState extends State<HomeScreen> {
     _open(LibraryScreen(initialFilter: filter));
   }
 
+  Future<void> _openFilterSheet() async {
+    final StyleFilter? result = await showFilterSheet(context);
+    if (result != null && mounted) {
+      _openLibrary(result);
+    }
+  }
+
   void _openDetail(String hairstyleId) {
     _open(HairstyleDetailScreen(hairstyleId: hairstyleId));
   }
@@ -69,25 +79,23 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final AppState state = context.watchAppState;
-    final StyleTokens tokens = tokensFor(state.style);
+    // 只订阅首页真正依赖的数据：偏好 + 最近浏览；收藏变化不会重建整页。
+    context.select<AppState, String>((AppState s) => s.homeSignature);
+    final AppState state = context.readAppState;
+    final StyleTokens tokens = tokensFor(context.watchStyle);
     final UserPreferences prefs = state.preferences;
     final List<Hairstyle> recommended = state.fitRecommended(
       limit: 8,
       gender: prefs.gender,
     );
-    final List<Hairstyle> easy = state.hairstyles
-        .where((Hairstyle item) => item.difficulty <= 2)
-        .toList()
-      ..sort((Hairstyle a, Hairstyle b) =>
-          state.fitScore(b).compareTo(state.fitScore(a)));
+    final List<Hairstyle> easy = state.easyHairstyles;
     final bool hasProfile = prefs.hasShapeProfile;
     return AppScaffold(
       title: '型迹',
       actions: <Widget>[
         IconButton(
-          tooltip: '适配诊断',
-          onPressed: () => _open(const FitGuideScreen()),
+          tooltip: '拍照诊断',
+          onPressed: () => _open(const PhotoDiagnosisScreen()),
           icon: const Icon(Icons.face_retouching_natural),
         ),
       ],
@@ -139,7 +147,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         '${state.hairstyles.length} 款 · 离线',
                         style: TextStyle(
                           color: tokens.primary,
-                          fontSize: 10,
+                          fontSize: 11,
                           fontWeight: FontWeight.w800,
                         ),
                       ),
@@ -153,7 +161,17 @@ class _HomeScreenState extends State<HomeScreen> {
               tokens: tokens,
               preferences: prefs,
               recommendedCount: recommended.length,
-              onTap: () => _open(const FitGuideScreen()),
+              onTap: () {
+                final bool recognized = prefs.faceShape != '不限' &&
+                    prefs.faceShape != '不确定' &&
+                    prefs.headShape != '不限' &&
+                    prefs.headShape != '不确定' &&
+                    prefs.hairTexture != '不限' &&
+                    prefs.hairTexture != '不确定';
+                _open(
+                  recognized ? const FitGuideScreen() : const PhotoDiagnosisScreen(),
+                );
+              },
             ),
             const SizedBox(height: 12),
             _ShortcutRow(
@@ -200,7 +218,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
                 const SizedBox(width: 8),
                 AppCard(
-                  onTap: () => _open(const FilterScreen()),
+                  onTap: _openFilterSheet,
                   padding: EdgeInsets.zero,
                   child: SizedBox(
                     width: 46,
@@ -213,7 +231,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             const SizedBox(height: 16),
             SizedBox(
-              height: 36,
+              height: 44,
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: 1),
@@ -230,7 +248,6 @@ class _HomeScreenState extends State<HomeScreen> {
             const SizedBox(height: 22),
             SectionHeader(
               title: '为你适配',
-              eyebrow: 'RECOMMENDED',
               subtitle: hasProfile
                   ? '脸型、头型、发质综合排序'
                   : '完成诊断后，这里会按你的轮廓排序',
@@ -256,7 +273,6 @@ class _HomeScreenState extends State<HomeScreen> {
             const SizedBox(height: 22),
             const SectionHeader(
               title: '精选主题',
-              eyebrow: 'COLLECTIONS',
               subtitle: '按场景快速收窄范围',
             ),
             const SizedBox(height: 12),
@@ -278,7 +294,6 @@ class _HomeScreenState extends State<HomeScreen> {
             const SizedBox(height: 24),
             SectionHeader(
               title: '新手友好',
-              eyebrow: 'EASY START',
               subtitle: '难度低、工具少，第一次也能做出来',
               actionLabel: '全部低难度',
               onAction: () => _openLibrary(
@@ -480,151 +495,172 @@ class _ProfileHero extends StatelessWidget {
   Widget build(BuildContext context) {
     final bool complete = preferences.hasShapeProfile;
     final int filled = preferences.completeCount;
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        clipBehavior: Clip.antiAlias,
+    return Semantics(
+      button: true,
+      excludeSemantics: true,
+      label: complete
+          ? '适配档案：${preferences.faceShape}，${preferences.headShape}，点击查看适配结果'
+          : '先认识你的脸型、头型与发质，点击开始适配诊断',
+      child: DecoratedBox(
         decoration: BoxDecoration(
-          gradient: tokens.brandGradient,
           borderRadius: BorderRadius.circular(tokens.radiusLg),
           boxShadow: tokens.shadowLifted,
         ),
-        child: Stack(
-          children: <Widget>[
-            Positioned(right: -36, top: -48, child: _decoRing(140, .085)),
-            Positioned(right: 26, top: 24, child: _decoRing(60, .11)),
-            Positioned(right: -26, bottom: -70, child: _decoRing(160, .06)),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(18, 17, 18, 16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+        child: Material(
+          color: Colors.transparent,
+          borderRadius: BorderRadius.circular(tokens.radiusLg),
+          clipBehavior: Clip.antiAlias,
+          child: Ink(
+            decoration: BoxDecoration(gradient: tokens.brandGradient),
+            child: InkWell(
+              onTap: onTap,
+              borderRadius: BorderRadius.circular(tokens.radiusLg),
+              child: Stack(
                 children: <Widget>[
-                  Row(
-                    children: <Widget>[
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 9,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withOpacity(.14),
-                          borderRadius: BorderRadius.circular(999),
-                          border: Border.all(color: Colors.white24),
-                        ),
-                        child: const Text(
-                          'FIT CHECK · 适配诊断',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 9,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: .9,
-                          ),
-                        ),
-                      ),
-                      const Spacer(),
-                      Text(
-                        complete ? '档案 $filled/6' : '约 3 分钟',
-                        style: TextStyle(
-                          color: Colors.white.withOpacity(.75),
-                          fontSize: 10,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  Text(
-                    complete
-                        ? '${preferences.faceShape} · ${preferences.headShape}'
-                        : '先认识你的脸型、头型与发质',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 22,
-                      height: 1.2,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: -.6,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    complete
-                        ? '按你的轮廓，$recommendedCount 款已经排在前面。'
-                        : '答完 6 个小问题，每款发型都会标出适配分和注意点。',
-                    style: TextStyle(
-                      color: Colors.white.withOpacity(.78),
-                      fontSize: 11.5,
-                      height: 1.55,
-                    ),
-                  ),
-                  if (complete) ...<Widget>[
-                    const SizedBox(height: 12),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
+                  Positioned(right: -36, top: -48, child: _decoRing(140, .085)),
+                  Positioned(right: 26, top: 24, child: _decoRing(60, .11)),
+                  Positioned(right: -26, bottom: -70, child: _decoRing(160, .06)),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(18, 17, 18, 16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
-                        _pill(preferences.faceShape),
-                        if (preferences.headShape != '不限')
-                          _pill(preferences.headShape),
-                        if (preferences.hairTexture != '不限')
-                          _pill(preferences.hairTexture),
-                        if (preferences.hairLength != '不限')
-                          _pill(preferences.hairLength),
-                      ],
-                    ),
-                  ],
-                  const SizedBox(height: 15),
-                  Row(
-                    children: <Widget>[
-                      Container(
-                        padding: const EdgeInsets.fromLTRB(13, 8, 10, 8),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
+                        Row(
                           children: <Widget>[
-                            Text(
-                              complete ? '查看适配结果' : '开始适配诊断',
-                              style: TextStyle(
-                                color: tokens.primary,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w900,
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 9,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withOpacity(.14),
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(color: Colors.white24),
+                              ),
+                              child: const Text(
+                                'FIT CHECK · 适配诊断',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w900,
+                                  letterSpacing: .9,
+                                ),
                               ),
                             ),
-                            const SizedBox(width: 4),
-                            Icon(
-                              Icons.arrow_forward_rounded,
-                              size: 14,
-                              color: tokens.primary,
+                            const Spacer(),
+                            Text(
+                              complete ? '档案 $filled/6' : '约 3 分钟',
+                              style: const TextStyle(
+                                color: Color(0xE0FFFFFF),
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
                           ],
                         ),
-                      ),
-                      const Spacer(),
-                      Icon(
-                        Icons.auto_awesome,
-                        size: 16,
-                        color: Colors.white.withOpacity(.6),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 13),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(999),
-                    child: LinearProgressIndicator(
-                      value: filled / 6,
-                      minHeight: 3,
-                      backgroundColor: Colors.white.withOpacity(.18),
-                      valueColor: const AlwaysStoppedAnimation<Color>(
-                        Colors.white,
-                      ),
+                        const SizedBox(height: 14),
+                        Text(
+                          complete
+                              ? '${preferences.faceShape} · ${preferences.headShape}'
+                              : '先认识你的脸型、头型与发质',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 22,
+                            height: 1.2,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: -.6,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          complete
+                              ? '按你的轮廓，$recommendedCount 款已经排在前面。'
+                              : '答完 6 个小问题，每款发型都会标出适配分和注意点。',
+                          style: const TextStyle(
+                            color: Color(0xE0FFFFFF),
+                            fontSize: 12,
+                            height: 1.55,
+                          ),
+                        ),
+                        if (complete) ...<Widget>[
+                          const SizedBox(height: 12),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            children: <Widget>[
+                              _pill(preferences.faceShape),
+                              if (preferences.headShape != '不限')
+                                _pill(preferences.headShape),
+                              if (preferences.hairTexture != '不限')
+                                _pill(preferences.hairTexture),
+                              if (preferences.hairLength != '不限')
+                                _pill(preferences.hairLength),
+                            ],
+                          ),
+                        ],
+                        const SizedBox(height: 15),
+                        Row(
+                          children: <Widget>[
+                            Container(
+                              padding: const EdgeInsets.fromLTRB(13, 8, 10, 8),
+                              decoration: BoxDecoration(
+                                color: tokens.surface,
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(
+                                  color: Colors.white.withOpacity(.35),
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: <Widget>[
+                                  Text(
+                                    complete ? '查看适配结果' : '开始适配诊断',
+                                    style: TextStyle(
+                                      color: tokens.isDark
+                                          ? tokens.textPrimary
+                                          : tokens.primary,
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w900,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Icon(
+                                    Icons.arrow_forward_rounded,
+                                    size: 14,
+                                    color: tokens.isDark
+                                        ? tokens.textPrimary
+                                        : tokens.primary,
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const Spacer(),
+                            Icon(
+                              Icons.auto_awesome,
+                              size: 16,
+                              color: Colors.white.withOpacity(.6),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 13),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(999),
+                          child: LinearProgressIndicator(
+                            value: filled / 6,
+                            minHeight: 3,
+                            backgroundColor: Colors.white.withOpacity(.18),
+                            valueColor: const AlwaysStoppedAnimation<Color>(
+                              Colors.white,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ],
               ),
             ),
-          ],
+          ),
         ),
       ),
     );
@@ -642,7 +678,7 @@ class _ProfileHero extends StatelessWidget {
         label,
         style: const TextStyle(
           color: Colors.white,
-          fontSize: 10,
+          fontSize: 11,
           fontWeight: FontWeight.w700,
         ),
       ),
@@ -780,110 +816,122 @@ class _RecommendCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final StyleTokens tokens = tokensFor(context.watchStyle);
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: 168,
-        clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(
-          color: tokens.card,
-          borderRadius: BorderRadius.circular(tokens.radius),
-          border: Border.all(color: tokens.outline),
-          boxShadow: tokens.shadow,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Expanded(
-              child: Stack(
-                fit: StackFit.expand,
-                children: <Widget>[
-                  HairThumb(hairstyle: hairstyle, radius: 0),
-                  Container(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        colors: <Color>[
-                          Colors.transparent,
-                          Colors.black.withOpacity(.68),
-                        ],
-                        begin: Alignment.center,
-                        end: Alignment.bottomCenter,
-                      ),
-                    ),
-                  ),
-                  Positioned(
-                    top: 8,
-                    left: 8,
-                    child: FitScoreBadge(
-                      score: score,
-                      compact: true,
-                      onDark: true,
-                    ),
-                  ),
-                  Positioned(
-                    left: 10,
-                    right: 10,
-                    bottom: 9,
-                    child: Text(
-                      hairstyle.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: -.2,
-                        shadows: <Shadow>[
-                          Shadow(color: Colors.black54, blurRadius: 6),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+    return Semantics(
+      button: true,
+      excludeSemantics: true,
+      label: '${hairstyle.name}，适配 $score 分，${hairstyle.minutes} 分钟',
+      child: RepaintBoundary(
+        child: SizedBox(
+          width: 168,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: tokens.card,
+              borderRadius: BorderRadius.circular(tokens.radius),
+              boxShadow: tokens.shadow,
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(10, 9, 10, 10),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Text(
-                    hairstyle.subtitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: tokens.textSecondary,
-                      fontSize: 10.5,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Row(
-                    children: <Widget>[
-                      Icon(Icons.route_rounded,
-                          size: 11, color: tokens.textSecondary),
-                      const SizedBox(width: 3),
-                      Expanded(
-                        child: Text(
-                          '${hairstyle.minutes} 分钟 · ${hairstyle.difficulty}/5',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: tokens.textSecondary,
-                            fontSize: 9.5,
+            child: Material(
+              color: Colors.transparent,
+              borderRadius: BorderRadius.circular(tokens.radius),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: onTap,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Expanded(
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: <Widget>[
+                          HairThumb(hairstyle: hairstyle, radius: 0),
+                          const DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                colors: <Color>[
+                                  Color(0x00000000),
+                                  Color(0xAD000000),
+                                ],
+                                begin: Alignment.center,
+                                end: Alignment.bottomCenter,
+                              ),
+                            ),
                           ),
-                        ),
+                          Positioned(
+                            top: 8,
+                            left: 8,
+                            child: FitScoreBadge(
+                              score: score,
+                              compact: true,
+                              onDark: true,
+                            ),
+                          ),
+                          Positioned(
+                            left: 10,
+                            right: 10,
+                            bottom: 9,
+                            child: Text(
+                              hairstyle.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 15,
+                                fontWeight: FontWeight.w900,
+                                letterSpacing: -.2,
+                                shadows: <Shadow>[
+                                  Shadow(color: Colors.black54, blurRadius: 6),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
-                      Icon(
-                        Icons.arrow_forward_rounded,
-                        size: 12,
-                        color: tokens.primary,
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(10, 9, 10, 10),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Text(
+                            hairstyle.subtitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: tokens.textSecondary,
+                              fontSize: 11.5,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Row(
+                            children: <Widget>[
+                              Icon(Icons.route_rounded,
+                                  size: 12, color: tokens.textSecondary),
+                              const SizedBox(width: 3),
+                              Expanded(
+                                child: Text(
+                                  '${hairstyle.minutes} 分钟 · ${hairstyle.difficulty}/5',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: tokens.textSecondary,
+                                    fontSize: 10.5,
+                                  ),
+                                ),
+                              ),
+                              Icon(
+                                Icons.arrow_forward_rounded,
+                                size: 13,
+                                color: tokens.primary,
+                              ),
+                            ],
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
-                ],
+                    ),
+                  ],
+                ),
               ),
             ),
-          ],
+          ),
         ),
       ),
     );
@@ -903,12 +951,11 @@ class _LibraryScreenState extends State<LibraryScreen> {
   late StyleFilter _filter = widget.initialFilter;
 
   Future<void> _openFilter() async {
-    final StyleFilter? result = await Navigator.of(context).push<StyleFilter>(
-      MaterialPageRoute<StyleFilter>(
-        builder: (_) => FilterScreen(initialFilter: _filter),
-      ),
+    final StyleFilter? result = await showFilterSheet(
+      context,
+      initialFilter: _filter,
     );
-    if (result != null) {
+    if (result != null && mounted) {
       setState(() => _filter = result);
     }
   }
@@ -1033,7 +1080,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     '$badge',
                     style: TextStyle(
                       color: tokens.onPrimary,
-                      fontSize: 8,
+                      fontSize: 11,
                       height: 1.2,
                       fontWeight: FontWeight.w900,
                     ),
@@ -1048,16 +1095,18 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final AppState state = context.watchAppState;
-    final StyleTokens tokens = tokensFor(state.style);
+    // 适配分只随偏好变化，收藏/打卡等状态变化不重建整个发型库。
+    context.select<AppState, String>((AppState s) => s.preferenceSignature);
+    final AppState state = context.readAppState;
+    final StyleTokens tokens = tokensFor(context.watchStyle);
     final List<Hairstyle> results = state.searchFiltered(filter: _filter);
     return AppScaffold(
       title: '发型库',
       actions: <Widget>[
         IconButton(
-          tooltip: '适配诊断',
+          tooltip: '拍照诊断',
           onPressed: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(builder: (_) => const FitGuideScreen()),
+            MaterialPageRoute<void>(builder: (_) => const PhotoDiagnosisScreen()),
           ),
           icon: const Icon(Icons.face_retouching_natural),
         ),
@@ -1116,30 +1165,32 @@ class _LibraryScreenState extends State<LibraryScreen> {
                   children: <Widget>[
                     Expanded(
                       child: SizedBox(
-                        height: 28,
+                        height: 44,
                         child: ListView.separated(
                           scrollDirection: Axis.horizontal,
                           itemCount: _activeLabels.length,
                           separatorBuilder: (_, __) => const SizedBox(width: 6),
                           itemBuilder: (BuildContext context, int index) =>
-                              Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 4,
-                            ),
-                            decoration: BoxDecoration(
-                              color: tokens.softFill,
-                              borderRadius: BorderRadius.circular(999),
-                              border: Border.all(
-                                color: tokens.primary.withOpacity(.25),
+                              Center(
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 6,
                               ),
-                            ),
-                            child: Text(
-                              _activeLabels[index],
-                              style: TextStyle(
-                                fontSize: 10.5,
-                                fontWeight: FontWeight.w700,
-                                color: tokens.primary,
+                              decoration: BoxDecoration(
+                                color: tokens.softFill,
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(
+                                  color: tokens.primary.withOpacity(.25),
+                                ),
+                              ),
+                              child: Text(
+                                _activeLabels[index],
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: tokens.primary,
+                                ),
                               ),
                             ),
                           ),
@@ -1149,8 +1200,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     TextButton(
                       onPressed: _clear,
                       style: TextButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(horizontal: 6),
-                        minimumSize: const Size(0, 28),
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        minimumSize: const Size(44, 44),
                       ),
                       child: const Text('清除'),
                     ),
@@ -1176,36 +1227,44 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     '款发型',
                     style: TextStyle(
                       color: tokens.textSecondary,
-                      fontSize: 10.5,
+                      fontSize: 11.5,
                     ),
                   ),
                   const Spacer(),
-                  Material(
-                    color: Colors.transparent,
-                    child: InkWell(
-                      onTap: _pickSort,
-                      borderRadius: BorderRadius.circular(999),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 5,
-                        ),
-                        child: Row(
-                          children: <Widget>[
-                            Icon(Icons.swap_vert_rounded,
-                                size: 13, color: tokens.textSecondary),
-                            const SizedBox(width: 3),
-                            Text(
-                              _filter.sort,
-                              style: TextStyle(
-                                color: tokens.textPrimary,
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                              ),
+                  Semantics(
+                    button: true,
+                    label: '排序：${_filter.sort}',
+                    child: Material(
+                      color: Colors.transparent,
+                      child: InkWell(
+                        onTap: _pickSort,
+                        borderRadius: BorderRadius.circular(999),
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(
+                            minHeight: 44,
+                            minWidth: 44,
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: <Widget>[
+                                Icon(Icons.swap_vert_rounded,
+                                    size: 14, color: tokens.textSecondary),
+                                const SizedBox(width: 3),
+                                Text(
+                                  _filter.sort,
+                                  style: TextStyle(
+                                    color: tokens.textPrimary,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                Icon(Icons.expand_more_rounded,
+                                    size: 15, color: tokens.textSecondary),
+                              ],
                             ),
-                            Icon(Icons.expand_more_rounded,
-                                size: 14, color: tokens.textSecondary),
-                          ],
+                          ),
                         ),
                       ),
                     ),
@@ -1229,8 +1288,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
             SliverPadding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
               sliver: SliverGrid(
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 2,
+                // 用最大列宽代替固定 2 列：手机保持 2 列，平板/横屏自动增列。
+                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                  maxCrossAxisExtent: 220,
                   mainAxisSpacing: 12,
                   crossAxisSpacing: 12,
                   childAspectRatio: .68,
@@ -1333,10 +1393,22 @@ class _HairstyleDetailScreenState extends State<HairstyleDetailScreen> {
     );
   }
 
-  void _openCraft(Hairstyle hairstyle) {
+  Future<void> _openFlow(Hairstyle hairstyle, {int initialStep = 0}) async {
+    final int? step = await Navigator.of(context).push<int>(
+      MaterialPageRoute<int>(
+        builder: (_) => CraftFlowScreen(
+          hairstyleId: hairstyle.id,
+          initialStep: initialStep,
+        ),
+      ),
+    );
+    if (!mounted || step == null) return;
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => HairstyleCraftScreen(hairstyleId: hairstyle.id),
+        builder: (_) => HairstyleCraftScreen(
+          hairstyleId: hairstyle.id,
+          initialStep: step,
+        ),
       ),
     );
   }
@@ -1359,7 +1431,14 @@ class _HairstyleDetailScreenState extends State<HairstyleDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final AppState state = context.watchAppState;
+    final StyleTokens tokens = tokensFor(context.watchStyle);
+    // 精确订阅：只有偏好变化或「本发型」的打卡变化才重建详情页；
+    // 收藏态交给独立的收藏按钮订阅，其余状态变化不触发整页重建。
+    context.select<AppState, String>((AppState s) => s.preferenceSignature);
+    context.select<AppState, String>(
+      (AppState s) => s.checkInsSignatureFor(widget.hairstyleId),
+    );
+    final AppState state = context.readAppState;
     final Hairstyle? hairstyle = state.hairstyleById(widget.hairstyleId);
     if (hairstyle == null) {
       return const AppScaffold(
@@ -1367,12 +1446,10 @@ class _HairstyleDetailScreenState extends State<HairstyleDetailScreen> {
         body: Center(child: Text('未找到发型')),
       );
     }
-    final StyleTokens tokens = tokensFor(state.style);
     final UserPreferences prefs = state.preferences;
     final HeadShapeProfile? headProfile = headShapeByName(prefs.headShape);
     final List<CheckIn> checkIns = state.checkInsFor(hairstyle.id);
     final CraftGuide guide = guideForHairstyle(hairstyle);
-    final bool favorite = state.isFavorite(hairstyle.id);
     return AppScaffold(
       title: hairstyle.name,
       actions: <Widget>[
@@ -1381,15 +1458,11 @@ class _HairstyleDetailScreenState extends State<HairstyleDetailScreen> {
           onPressed: () => _openCheckIn(hairstyle),
           icon: const Icon(Icons.add_a_photo_outlined),
         ),
-        IconButton(
-          tooltip: favorite ? '取消收藏' : '收藏',
-          onPressed: () => toggleFavoriteWithConfirm(context, state, hairstyle),
-          icon: Icon(favorite ? Icons.favorite : Icons.favorite_border),
-        ),
+        _DetailFavoriteButton(hairstyle: hairstyle),
       ],
       bottom: _DetailActionBar(
         tokens: tokens,
-        onStart: () => _openCraft(hairstyle),
+        onStart: () => _openFlow(hairstyle),
         onBarber: () => _openBarber(hairstyle),
       ),
       body: ListView(
@@ -1464,8 +1537,14 @@ class _HairstyleDetailScreenState extends State<HairstyleDetailScreen> {
             eyebrow: 'STEP BY STEP',
             subtitle:
                 '${guide.steps.length} 步 · ${guide.durationLabel} · 每步有通过标准',
-            actionLabel: '完整流程',
-            onAction: () => _openCraft(hairstyle),
+            actionLabel: '沉浸式流程',
+            onAction: () => _openFlow(hairstyle),
+          ),
+          const SizedBox(height: 10),
+          _ImmersiveFlowCard(
+            guide: guide,
+            tokens: tokens,
+            onTap: () => _openFlow(hairstyle),
           ),
           const SizedBox(height: 10),
           ...guide.steps.take(3).toList().asMap().entries.map(
@@ -1474,6 +1553,7 @@ class _HairstyleDetailScreenState extends State<HairstyleDetailScreen> {
                   child: AppCard(
                     padding: const EdgeInsets.all(12),
                     elevated: false,
+                    onTap: () => _openFlow(hairstyle, initialStep: entry.key),
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
@@ -1513,7 +1593,7 @@ class _HairstyleDetailScreenState extends State<HairstyleDetailScreen> {
                                   Text(
                                     '${craftPhaseLabel(entry.value.phase)} · ${(entry.value.seconds / 60).ceil()} min',
                                     style: TextStyle(
-                                      fontSize: 9.5,
+                                      fontSize: 11,
                                       color: tokens.textSecondary,
                                     ),
                                   ),
@@ -1721,6 +1801,26 @@ class _HairstyleDetailScreenState extends State<HairstyleDetailScreen> {
   }
 }
 
+/// 详情页收藏按钮：独立订阅收藏态，点按只重建这个按钮而不是整页。
+class _DetailFavoriteButton extends StatelessWidget {
+  const _DetailFavoriteButton({required this.hairstyle});
+
+  final Hairstyle hairstyle;
+
+  @override
+  Widget build(BuildContext context) {
+    final bool favorite = context.select<AppState, bool>(
+      (AppState state) => state.isFavorite(hairstyle.id),
+    );
+    final AppState state = context.readAppState;
+    return IconButton(
+      tooltip: favorite ? '取消收藏' : '收藏',
+      onPressed: () => toggleFavoriteWithConfirm(context, state, hairstyle),
+      icon: Icon(favorite ? Icons.favorite : Icons.favorite_border),
+    );
+  }
+}
+
 class _DetailHero extends StatelessWidget {
   const _DetailHero({
     required this.hairstyle,
@@ -1734,8 +1834,9 @@ class _DetailHero extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
+    return Semantics(
+      button: true,
+      label: '${hairstyle.name}，点击查看大图',
       child: Container(
         height: 232,
         clipBehavior: Clip.antiAlias,
@@ -1746,18 +1847,18 @@ class _DetailHero extends StatelessWidget {
         child: Stack(
           fit: StackFit.expand,
           children: <Widget>[
-            HairThumb(hairstyle: hairstyle, radius: 0),
-            Container(
+            RepaintBoundary(child: HairThumb(hairstyle: hairstyle, radius: 0)),
+            const DecoratedBox(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   colors: <Color>[
-                    Colors.black.withOpacity(.38),
-                    Colors.transparent,
-                    Colors.black.withOpacity(.82),
+                    Color(0x61000000),
+                    Color(0x00000000),
+                    Color(0xD1000000),
                   ],
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
-                  stops: const <double>[0, .42, 1],
+                  stops: <double>[0, .42, 1],
                 ),
               ),
             ),
@@ -1789,7 +1890,7 @@ class _DetailHero extends StatelessWidget {
                     SizedBox(width: 3),
                     Text(
                       '大图',
-                      style: TextStyle(color: Colors.white, fontSize: 10.5),
+                      style: TextStyle(color: Colors.white, fontSize: 11),
                     ),
                   ],
                 ),
@@ -1822,13 +1923,23 @@ class _DetailHero extends StatelessWidget {
                     '${hairstyle.gender} · ${hairstyle.lengths.take(2).join(' / ')} · ${hairstyle.occasions.take(2).join(' / ')}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: Colors.white.withOpacity(.82),
-                      fontSize: 11,
+                    style: const TextStyle(
+                      color: Color(0xD1FFFFFF),
+                      fontSize: 11.5,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
                 ],
+              ),
+            ),
+            // 覆盖在最上层的点击层：让水波纹可见，同时保留整卡可点。
+            Positioned.fill(
+              child: Material(
+                type: MaterialType.transparency,
+                child: InkWell(
+                  onTap: onTap,
+                  borderRadius: BorderRadius.circular(tokens.radiusLg),
+                ),
               ),
             ),
           ],
@@ -1849,8 +1960,252 @@ class _DetailHero extends StatelessWidget {
         text,
         style: const TextStyle(
           color: Colors.white,
-          fontSize: 10,
+          fontSize: 10.5,
           fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+  }
+}
+
+class _ImmersiveFlowCard extends StatelessWidget {
+  const _ImmersiveFlowCard({
+    required this.guide,
+    required this.tokens,
+    required this.onTap,
+  });
+
+  final CraftGuide guide;
+  final StyleTokens tokens;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final List<CraftStep> steps = guide.steps;
+    final List<CraftPhase> phases = <CraftPhase>[];
+    for (final CraftStep step in steps) {
+      if (!phases.contains(step.phase)) phases.add(step.phase);
+    }
+    return Material(
+      color: Colors.transparent,
+      borderRadius: BorderRadius.circular(tokens.radiusLg),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(14, 14, 14, 13),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              colors: <Color>[Color(0xFF0A1427), Color(0xFF182545)],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+            borderRadius: BorderRadius.circular(tokens.radiusLg),
+            border: Border.all(color: Colors.white12),
+            boxShadow: tokens.shadow,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Row(
+                children: <Widget>[
+                  Container(
+                    width: 34,
+                    height: 34,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: Colors.white.withOpacity(.08),
+                      shape: BoxShape.circle,
+                      border: Border.all(color: Colors.white24),
+                    ),
+                    child: const Icon(
+                      Icons.view_carousel_outlined,
+                      size: 18,
+                      color: Color(0xFF8FB8FF),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        const Text(
+                          '沉浸式制作流程图',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: .2,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          '全屏分步阅读 · ${steps.length} 步 · ${guide.durationLabel} · 左右滑动切换',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Color(0xB8FFFFFF),
+                            fontSize: 10.5,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withOpacity(.1),
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(color: Colors.white24),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: const <Widget>[
+                        Text(
+                          '进入',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        SizedBox(width: 2),
+                        Icon(
+                          Icons.arrow_forward_rounded,
+                          size: 13,
+                          color: Colors.white,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  for (int i = 0; i < steps.length; i++)
+                    Expanded(
+                      child: Column(
+                        children: <Widget>[
+                          Row(
+                            children: <Widget>[
+                              Expanded(
+                                child: Container(
+                                  height: 1.5,
+                                  color: i == 0
+                                      ? Colors.transparent
+                                      : Colors.white.withOpacity(.22),
+                                ),
+                              ),
+                              Container(
+                                width: 23,
+                                height: 23,
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  color: craftFlowPhaseColor(steps[i].phase)
+                                      .withOpacity(.24),
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: craftFlowPhaseColor(steps[i].phase),
+                                    width: 1.4,
+                                  ),
+                                ),
+                                child: Text(
+                                  '${i + 1}',
+                                  style: TextStyle(
+                                    color: craftFlowPhaseColor(steps[i].phase),
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w900,
+                                  ),
+                                ),
+                              ),
+                              Expanded(
+                                child: Container(
+                                  height: 1.5,
+                                  color: i == steps.length - 1
+                                      ? Colors.transparent
+                                      : Colors.white.withOpacity(.22),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 5),
+                          Text(
+                            craftPhaseLabel(steps[i].phase),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Color(0x99FFFFFF),
+                              fontSize: 9,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 11),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 7,
+                ),
+                decoration: BoxDecoration(
+                  color: Colors.white.withOpacity(.06),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: Wrap(
+                        spacing: 10,
+                        runSpacing: 4,
+                        children: phases
+                            .map(
+                              (CraftPhase phase) => Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: <Widget>[
+                                  Container(
+                                    width: 7,
+                                    height: 7,
+                                    decoration: BoxDecoration(
+                                      color: craftFlowPhaseColor(phase),
+                                      shape: BoxShape.circle,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    craftPhaseLabel(phase),
+                                    style: const TextStyle(
+                                      color: Color(0xC7FFFFFF),
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            )
+                            .toList(),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    const Text(
+                      '图例与步骤编号一一对应',
+                      style: TextStyle(
+                        color: Color(0x99FFFFFF),
+                        fontSize: 9.5,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -1958,8 +2313,8 @@ class _RoundIconButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final Widget button = Container(
-      width: 38,
-      height: 38,
+      width: 44,
+      height: 44,
       decoration: BoxDecoration(
         color: tokens.card,
         shape: BoxShape.circle,
@@ -1972,7 +2327,7 @@ class _RoundIconButton extends StatelessWidget {
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
-          child: Icon(icon, size: 17, color: tokens.primary),
+          child: Icon(icon, size: 18, color: tokens.primary),
         ),
       ),
     );
@@ -2117,7 +2472,7 @@ class _FitBanner extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontSize: 10,
+                            fontSize: 11,
                             color: tokens.warning,
                           ),
                         ),
@@ -2146,7 +2501,7 @@ class TutorialScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      HairstyleCraftScreen(hairstyleId: hairstyleId);
+      CraftFlowScreen(hairstyleId: hairstyleId);
 }
 
 class ToolsScreen extends StatelessWidget {
@@ -2156,13 +2511,14 @@ class ToolsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final Hairstyle? hairstyle =
-        context.watchAppState.hairstyleById(hairstyleId);
+    final Hairstyle? hairstyle = context.select<AppState, Hairstyle?>(
+      (AppState state) => state.hairstyleById(hairstyleId),
+    );
     if (hairstyle == null) {
       return const AppScaffold(
           title: '工具清单', body: Center(child: Text('未找到发型')));
     }
-    final StyleTokens tokens = tokensFor(context.watchAppState.style);
+    final StyleTokens tokens = tokensFor(context.watchStyle);
     final CraftGuide guide = guideForHairstyle(hairstyle);
     final Map<String, List<int>> toolSteps = <String, List<int>>{};
     for (int index = 0; index < guide.steps.length; index++) {
@@ -2228,7 +2584,7 @@ class ToolsScreen extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: const Color(0xFFB46A2E)
+              color: const Color(0xFF9C5A20)
                   .withOpacity(tokens.isDark ? .14 : .08),
               borderRadius: BorderRadius.circular(tokens.radius),
             ),
@@ -2236,7 +2592,7 @@ class ToolsScreen extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 const Icon(Icons.warning_amber_outlined,
-                    size: 18, color: Color(0xFFB46A2E)),
+                    size: 18, color: Color(0xFF9C5A20)),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
@@ -2251,7 +2607,7 @@ class ToolsScreen extends StatelessWidget {
           FilledButton(
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
-                builder: (_) => HairstyleCraftScreen(hairstyleId: hairstyle.id),
+                builder: (_) => CraftFlowScreen(hairstyleId: hairstyle.id),
               ),
             ),
             child: const Text('检查齐全，开始制作'),
@@ -2420,7 +2776,7 @@ class _BarberScreenState extends State<BarberScreen> {
           ),
           AnimatedOpacity(
             opacity: _showInfo ? 1 : 0,
-            duration: const Duration(milliseconds: 180),
+            duration: AppMotion.of(context, AppMotion.fast),
             child: IgnorePointer(
               ignoring: !_showInfo,
               child: Column(
@@ -2429,6 +2785,7 @@ class _BarberScreenState extends State<BarberScreen> {
                     child: Row(
                       children: <Widget>[
                         IconButton(
+                          tooltip: '关闭',
                           onPressed: () => Navigator.of(context).pop(),
                           icon: const Icon(Icons.close, color: Colors.white),
                         ),
@@ -2503,7 +2860,7 @@ class _BarberScreenState extends State<BarberScreen> {
                                     child: Icon(
                                       Icons.check,
                                       size: 14,
-                                      color: Colors.white70,
+                                      color: Color(0xE6FFFFFF),
                                     ),
                                   ),
                                   const SizedBox(width: 6),
@@ -2526,7 +2883,7 @@ class _BarberScreenState extends State<BarberScreen> {
                               const Icon(
                                 Icons.brightness_6,
                                 size: 18,
-                                color: Colors.white70,
+                                color: Color(0xE6FFFFFF),
                               ),
                               const SizedBox(width: 6),
                               Text(
@@ -2555,7 +2912,7 @@ class _BarberScreenState extends State<BarberScreen> {
                               Text(
                                 '${(100 - _dim * 100).round()}%',
                                 style: const TextStyle(
-                                  color: Colors.white70,
+                                  color: Color(0xE6FFFFFF),
                                   fontSize: 12,
                                 ),
                               ),

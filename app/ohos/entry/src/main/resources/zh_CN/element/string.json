@@ -10,7 +10,11 @@
     },
     {
       "name": "EntryAbility_label",
-      "value": "styletrace"
+      "value": "型迹 - 发型适配与打卡"
+    },
+    {
+      "name": "app_name",
+      "value": "型迹 - 发型适配与打卡"
     }
   ]
 }

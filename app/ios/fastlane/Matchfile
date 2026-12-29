@@ -1,0 +1,20 @@
+# Matchfile — 证书与描述文件由 fastlane match 统一管理
+# 证书仓库地址与密码通过 CI Secrets 注入：
+#   MATCH_GIT_URL         存放证书的私有仓库（如 git@github.com:you/ios-cert.git）
+#   MATCH_PASSWORD        加密证书仓库的密码
+#   MATCH_GIT_BASIC_AUTHORIZATION  (HTTPS 方式时可选，base64(user:token))
+
+git_url(ENV["MATCH_GIT_URL"])
+git_branch("master")
+storage_mode("git")
+
+type("appstore") # TestFlight / App Store 分发使用 App Store 类型的描述文件
+
+# 证书仓库中按 team 归档
+team_id(ENV["APPLE_TEAM_ID"]) if ENV["APPLE_TEAM_ID"]
+
+# CI 上从零克隆证书仓库
+clone_branch_directly(true)
+
+# 禁止在 CI 上交互式询问 Apple ID 密码（改用 App Store Connect API Key）
+# 相关参数在 Fastfile 的 sync_signing lane 中传入

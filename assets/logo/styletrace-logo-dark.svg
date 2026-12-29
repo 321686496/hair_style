@@ -1,8 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 88" fill="none">
+  <!-- 方向 C · 横版 LOGO 深色底：深色瓦片 + 一笔 S Monogram + 圆点收尾 -->
   <g>
     <rect x="0" y="14" width="60" height="60" rx="18" fill="#101418"/>
-    <path d="M12 58C19 56.5 25 53 29 46.5C33 40 37 34 42 29.5C46.8 25.4 52 24 57 24.7" stroke="#F4F1EB" stroke-width="6" stroke-linecap="round"/>
-    <circle cx="57" cy="24.7" r="6.5" fill="#D7EAE1"/>
+    <g transform="translate(0,14) scale(0.625)">
+      <path d="M66.5 30.5C63 24.5 55.5 21.5 47.5 22.5C38 23.7 31.5 29.5 32 37C32.5 44.5 39.5 47.5 48 49.5C56.5 51.5 64 54.5 64.5 62C65 69.5 57.5 74.5 48 74.5C39.5 74.5 32.5 70.5 30 64" stroke="#F4F1EB" stroke-width="9" stroke-linecap="round"/>
+      <circle cx="30" cy="64" r="6.5" fill="#D7EAE1"/>
+    </g>
     <text x="80" y="43" font-family="Inter, 'HarmonyOS Sans SC', 'Source Han Sans SC', sans-serif" font-size="31" font-weight="600" letter-spacing="3" fill="#F4F1EB">型迹</text>
     <text x="81" y="66" font-family="Inter, 'HarmonyOS Sans SC', 'Source Han Sans SC', sans-serif" font-size="15" font-weight="500" letter-spacing="4.6" fill="#8A8F94">STYLETRACE</text>
   </g>

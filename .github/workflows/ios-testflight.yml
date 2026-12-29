@@ -1,0 +1,154 @@
+name: iOS TestFlight
+
+# 触发方式：
+#   1) 推送 v* 标签（如 v1.0.1）→ 自动构建并上传 TestFlight
+#   2) 在 Actions 页面手动触发（可指定 build number）
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      build_number:
+        description: "Build number（CFBundleVersion，留空则用 pubspec 中的 +N）"
+        required: false
+        default: ""
+      skip_waiting:
+        description: "上传后不等待 TestFlight 处理完成"
+        required: false
+        default: "false"
+        type: choice
+        options:
+          - "false"
+          - "true"
+
+# 同一分支/标签只保留一个发布任务，避免并发上传导致 build number 冲突
+concurrency:
+  group: ios-testflight-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-upload:
+    name: Build & Upload to TestFlight
+    # macos-14 = Apple Silicon，预装 Xcode 15；Flutter 3.7.x 官方支持
+    runs-on: macos-14
+    timeout-minutes: 60
+
+    defaults:
+      run:
+        # Flutter 工程根目录
+        working-directory: app
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # Flutter 3.7.12 是 Dart 2.19 时代的版本，与 pubspec 的 sdk: '>=2.19.6 <3.0.0' 匹配。
+      # 若后续升级到 Flutter 3.24+（Dart 3.x），需同步改 pubspec 的 sdk 约束与这里的版本号。
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.7.12"
+          channel: stable
+          cache: true
+
+      - name: Flutter version info
+        run: flutter --version
+
+      - name: Setup Ruby (fastlane)
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.2"
+          bundler-cache: false
+
+      - name: Install fastlane
+        run: gem install fastlane --no-document
+
+      # iOS 构建依赖 CocoaPods；macOS runner 自带 pod，这里确保版本可用
+      - name: Ensure CocoaPods
+        run: |
+          if ! command -v pod >/dev/null 2>&1; then
+            gem install cocoapods --no-document
+          fi
+          pod --version
+
+      # Flutter 依赖（含 image_picker_ohos 的 git 依赖，pub get 会解析但不会影响 iOS 构建）
+      - name: Get dependencies
+        run: flutter pub get
+
+      # 解析构建号：手动触发可用 inputs.build_number 覆盖；tag 触发时用 tag 里的数字作为 build number
+      - name: Resolve build number
+        id: version
+        shell: bash
+        env:
+          INPUT_BUILD_NUMBER: ${{ github.event.inputs.build_number }}
+        run: |
+          set -euo pipefail
+          PUBSPEC_VERSION=$(grep -E '^version:' pubspec.yaml | head -1 | sed -E 's/^version:[[:space:]]*//')
+          BUILD_NAME="${PUBSPEC_VERSION%%+*}"
+          BUILD_NUMBER="${PUBSPEC_VERSION##*+}"
+
+          if [ -n "$INPUT_BUILD_NUMBER" ]; then
+            BUILD_NUMBER="$INPUT_BUILD_NUMBER"
+          elif [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            # tag 形如 v1.2.3 或 v1.2.3+4
+            TAG="${GITHUB_REF_NAME#v}"
+            if [[ "$TAG" == *"+"* ]]; then
+              BUILD_NAME="${TAG%%+*}"
+              BUILD_NUMBER="${TAG##*+}"
+            else
+              BUILD_NAME="$TAG"
+              # 没有显式 build number 时用时间戳，保证每次上传都递增
+              BUILD_NUMBER="$(date +%Y%m%d%H%M)"
+            fi
+          fi
+
+          echo "build_name=$BUILD_NAME" >> "$GITHUB_OUTPUT"
+          echo "build_number=$BUILD_NUMBER" >> "$GITHUB_OUTPUT"
+          echo "==> 版本: $BUILD_NAME ($BUILD_NUMBER)"
+
+      # 生成 Flutter 的 Generated.xcconfig（写入 FLUTTER_BUILD_NAME / FLUTTER_BUILD_NUMBER）
+      - name: Flutter build iOS (no codesign)
+        run: |
+          flutter build ios --release --no-codesign \
+            --build-name="${{ steps.version.outputs.build_name }}" \
+            --build-number="${{ steps.version.outputs.build_number }}"
+
+      # fastlane 接管签名并上传 TestFlight
+      # SIGNING_MODE=secrets：证书从 Secrets 注入，不需要证书仓库
+      # （如需改用 fastlane match 证书仓库，把 SIGNING_MODE 改成 match 并配置 MATCH_* 变量）
+      - name: Fastlane beta (sign + upload)
+        working-directory: app/ios
+        env:
+          SIGNING_MODE: secrets
+          APP_STORE_CONNECT_API_KEY_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_KEY_ID }}
+          APP_STORE_CONNECT_API_KEY_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ISSUER_ID }}
+          APP_STORE_CONNECT_API_KEY_KEY_CONTENT: ${{ secrets.APP_STORE_CONNECT_API_KEY_KEY_CONTENT }}
+          APP_STORE_CONNECT_API_KEY_KEY_CONTENT_BASE64: "true"
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          IOS_DIST_P12_BASE64: ${{ secrets.IOS_DIST_P12_BASE64 }}
+          IOS_DIST_P12_PASSWORD: ${{ secrets.IOS_DIST_P12_PASSWORD }}
+          IOS_APPSTORE_PROFILE_BASE64: ${{ secrets.IOS_APPSTORE_PROFILE_BASE64 }}
+          IOS_KEYCHAIN_PASSWORD: ${{ secrets.IOS_KEYCHAIN_PASSWORD }}
+          MATCH_GIT_URL: ${{ secrets.MATCH_GIT_URL }}
+          MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
+          MATCH_GIT_BASIC_AUTHORIZATION: ${{ secrets.MATCH_GIT_BASIC_AUTHORIZATION }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+        run: |
+          fastlane beta skip_waiting:${{ github.event.inputs.skip_waiting || 'false' }}
+
+      # 上传失败时保留日志与 IPA，便于排查
+      - name: Upload artifacts (ipa + logs)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-build-${{ steps.version.outputs.build_number }}
+          path: |
+            app/ios/build/ios/ipa/*.ipa
+            app/ios/fastlane/report.xml
+            app/ios/fastlane/*.log
+          retention-days: 7
+          if-no-files-found: ignore

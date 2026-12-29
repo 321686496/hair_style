@@ -1,15 +1,19 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
 import 'package:image_picker/image_picker.dart';
 
-import '../fit_guides.dart';
+import '../compliance/legal_content.dart';
 import '../models.dart';
 import '../providers/app_state.dart';
 import '../theme.dart';
+import '../widgets/brand.dart';
 import '../widgets/common.dart';
-import '../widgets/fit_visuals.dart';
 import 'core_screens.dart';
+import 'diagnosis_screen.dart';
+import 'legal_screens.dart';
 
 class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({super.key});
@@ -27,6 +31,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   String _hairTexture = '不确定';
   String _hairLength = '短发';
   String _occasion = '通勤';
+  StageResult? _frontResult;
+  StageResult? _sideResult;
+  StageResult? _backResult;
 
   static const List<String> _genders = <String>['男', '女', '不限'];
   static const List<String> _lengths = <String>['短发', '中发', '长发', '不确定'];
@@ -44,6 +51,18 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     super.dispose();
   }
 
+  void _syncHeadShape() {
+    final String? backShape = _backResult?.primaryValue;
+    final String? sideShape = _sideResult?.primaryValue;
+    if (backShape == '偏头' || backShape == '宽头' || backShape == '长头') {
+      _headShape = backShape!;
+    } else if (sideShape != null) {
+      _headShape = sideShape;
+    } else if (backShape != null) {
+      _headShape = backShape;
+    }
+  }
+
   void _next() {
     if (_page >= 3) {
       context.readAppState.completeOnboarding(
@@ -59,16 +78,16 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       return;
     }
     _controller.nextPage(
-      duration: const Duration(milliseconds: 260),
-      curve: Curves.easeOutCubic,
+      duration: AppMotion.of(context, AppMotion.base),
+      curve: AppMotion.enter,
     );
   }
 
   void _back() {
     if (_page == 0) return;
     _controller.previousPage(
-      duration: const Duration(milliseconds: 240),
-      curve: Curves.easeOutCubic,
+      duration: AppMotion.of(context, AppMotion.base),
+      curve: AppMotion.enter,
     );
   }
 
@@ -89,22 +108,18 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
-                        Text(
-                          '型迹',
-                          style: TextStyle(
-                            color: tokens.primary,
-                            fontSize: 30,
-                            height: 1,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: -.5,
-                          ),
+                        StyleTraceLogoRow(
+                          markSize: 36,
+                          dark: tokens.isDark,
+                          showSlogan: false,
                         ),
-                        const SizedBox(height: 7),
+                        const SizedBox(height: 8),
                         Text(
                           '找到发型，留下轨迹',
                           style: TextStyle(
                             color: tokens.textSecondary,
                             fontSize: 12.5,
+                            letterSpacing: .3,
                           ),
                         ),
                       ],
@@ -125,7 +140,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 children: List<Widget>.generate(
                   4,
                   (int index) => AnimatedContainer(
-                    duration: const Duration(milliseconds: 220),
+                    duration: AppMotion.of(context, AppMotion.fast),
                     margin: const EdgeInsets.only(right: 5),
                     width: index == _page ? 22 : 7,
                     height: 5,
@@ -211,184 +226,87 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   _pageShell(
                     tokens,
                     step: '02 / 04',
-                    title: '你的脸型是哪一种？',
-                    subtitle: '看正面：额头、颧骨、下颌哪里最宽。不确定可以先跳过。',
-                    child: Column(
-                      children: <Widget>[
-                        GridView.builder(
-                          shrinkWrap: true,
-                          physics: const NeverScrollableScrollPhysics(),
-                          gridDelegate:
-                              const SliverGridDelegateWithFixedCrossAxisCount(
-                            crossAxisCount: 2,
-                            mainAxisSpacing: 9,
-                            crossAxisSpacing: 9,
-                            childAspectRatio: 1.28,
-                          ),
-                          itemCount: faceShapeProfiles.length + 1,
-                          itemBuilder: (BuildContext context, int index) {
-                            if (index == faceShapeProfiles.length) {
-                              return _unknownCard(
-                                tokens,
-                                '不确定',
-                                _faceShape == '不确定',
-                                () => setState(() => _faceShape = '不确定'),
-                              );
-                            }
-                            final FaceShapeProfile item =
-                                faceShapeProfiles[index];
-                            final bool active = _faceShape == item.name;
-                            return _selectCard(
-                              tokens,
-                              title: item.name,
-                              subtitle: item.tagline,
-                              active: active,
-                              visual: FaceShapeThumb(
-                                silhouette: item.silhouette,
-                                size: 54,
-                                active: active,
-                              ),
-                              onTap: () =>
-                                  setState(() => _faceShape = item.name),
-                            );
-                          },
-                        ),
-                      ],
+                    title: '拍张正脸，自动识别脸型与发质',
+                    subtitle: '不用自己对照选项去选：按引导拍一张正脸，系统在本机离线算出你的脸型与发质，不上传、不联网。',
+                    child: DiagnosisStagePanel(
+                      stage: DiagnosisStage.front,
+                      result: _frontResult,
+                      onChanged: (StageResult? r) {
+                        setState(() {
+                          _frontResult = r;
+                          if (r != null) {
+                            _faceShape = r.primaryValue;
+                            _hairTexture = r.texture;
+                          }
+                        });
+                      },
                     ),
                   ),
                   _pageShell(
                     tokens,
                     step: '03 / 04',
-                    title: '再看侧面头型',
-                    subtitle: '后脑是凸、是平还是偏？头型决定后区怎么留、顶部要不要压。',
-                    child: Column(
-                      children: <Widget>[
-                        GridView.builder(
-                          shrinkWrap: true,
-                          physics: const NeverScrollableScrollPhysics(),
-                          gridDelegate:
-                              const SliverGridDelegateWithFixedCrossAxisCount(
-                            crossAxisCount: 2,
-                            mainAxisSpacing: 9,
-                            crossAxisSpacing: 9,
-                            childAspectRatio: 1.18,
-                          ),
-                          itemCount: headShapeProfiles.length + 1,
-                          itemBuilder: (BuildContext context, int index) {
-                            if (index == headShapeProfiles.length) {
-                              return _unknownCard(
-                                tokens,
-                                '不确定',
-                                _headShape == '不确定',
-                                () => setState(() => _headShape = '不确定'),
-                              );
-                            }
-                            final HeadShapeProfile item =
-                                headShapeProfiles[index];
-                            final bool active = _headShape == item.name;
-                            return _selectCard(
-                              tokens,
-                              title: item.name,
-                              subtitle: item.tagline,
-                              active: active,
-                              visual: HeadShapeThumb(
-                                silhouette: item.silhouette,
-                                size: 56,
-                                active: active,
-                              ),
-                              onTap: () =>
-                                  setState(() => _headShape = item.name),
-                            );
-                          },
-                        ),
-                      ],
+                    title: '侧过脸，识别后脑弧度',
+                    subtitle: '后脑是凸、是平还是收尖？按引导拍一张侧面照，系统从轮廓弧度自动判断头型，不用你猜。',
+                    child: DiagnosisStagePanel(
+                      stage: DiagnosisStage.side,
+                      result: _sideResult,
+                      onChanged: (StageResult? r) {
+                        setState(() {
+                          _sideResult = r;
+                          _syncHeadShape();
+                        });
+                      },
                     ),
                   ),
                   _pageShell(
                     tokens,
                     step: '04 / 04',
-                    title: '最后是发质',
-                    subtitle: '同一款发型，细软塌和粗硬多的做法相反。选错会让产品用量完全失准。',
-                    child: Column(
-                      children: <Widget>[
-                        ...textureProfiles.map(
-                          (TextureProfile item) {
-                            final bool active = _hairTexture == item.name;
-                            return Padding(
-                              padding: const EdgeInsets.only(bottom: 9),
-                              child: AppCard(
-                                highlight: active,
-                                padding: const EdgeInsets.all(12),
-                                onTap: () => setState(
-                                  () => _hairTexture = item.name,
-                                ),
-                                child: Row(
-                                  children: <Widget>[
-                                    Container(
-                                      width: 34,
-                                      height: 34,
-                                      alignment: Alignment.center,
-                                      decoration: BoxDecoration(
-                                        color: tokens.primary.withOpacity(
-                                          tokens.isDark ? .2 : .1,
-                                        ),
-                                        borderRadius:
-                                            BorderRadius.circular(tokens.radiusXs),
-                                      ),
-                                      child: Icon(
-                                        textureIcon(item.id),
-                                        size: 17,
-                                        color: tokens.primary,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 10),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: <Widget>[
-                                          Text(
-                                            item.name,
-                                            style: const TextStyle(
-                                              fontSize: 14,
-                                              fontWeight: FontWeight.w900,
-                                            ),
-                                          ),
-                                          const SizedBox(height: 2),
-                                          Text(
-                                            item.traits.join(' · '),
-                                            style: TextStyle(
-                                              fontSize: 10,
-                                              color: tokens.textSecondary,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    Icon(
-                                      active
-                                          ? Icons.check_circle
-                                          : Icons.radio_button_unchecked,
-                                      size: 18,
-                                      color: active
-                                          ? tokens.primary
-                                          : tokens.textSecondary
-                                              .withOpacity(.5),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            );
-                          },
-                        ),
-                        TextButton(
-                          onPressed: () =>
-                              setState(() => _hairTexture = '不确定'),
-                          child: Text(
-                            _hairTexture == '不确定' ? '已选择：不确定' : '不确定，先跳过',
-                          ),
-                        ),
-                      ],
+                    title: '最后拍后脑，确认头型细节',
+                    subtitle: '后脑照用来看左右是否对称、宽度与长度比例。三张都只在本机分析，也可以先跳过，稍后在诊断页补拍。',
+                    child: DiagnosisStagePanel(
+                      stage: DiagnosisStage.back,
+                      result: _backResult,
+                      onChanged: (StageResult? r) {
+                        setState(() {
+                          _backResult = r;
+                          _syncHeadShape();
+                        });
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(22, 2, 22, 2),
+              child: Wrap(
+                alignment: WrapAlignment.center,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: <Widget>[
+                  // 隐私协议已在首次启动同意页由用户主动勾选同意，
+                  // 这里只保留协议查看入口，不出现“已阅读并同意 / 继续即表示同意”等默认同意表述。
+                  _OnboardingLegalLink(
+                    tokens: tokens,
+                    label: '《用户协议》',
+                    onTap: () => openLegalDoc(context, userAgreement),
+                  ),
+                  Text(
+                    '与',
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: tokens.textSecondary,
+                    ),
+                  ),
+                  _OnboardingLegalLink(
+                    tokens: tokens,
+                    label: '《隐私政策》',
+                    onTap: () => openLegalDoc(context, privacyPolicy),
+                  ),
+                  Text(
+                    '，可随时查看',
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: tokens.textSecondary,
                     ),
                   ),
                 ],
@@ -437,7 +355,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           step,
           style: TextStyle(
             color: tokens.primary,
-            fontSize: 10,
+            fontSize: 11,
             fontWeight: FontWeight.w900,
             letterSpacing: 1.4,
           ),
@@ -487,83 +405,39 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       ),
     );
   }
+}
 
-  Widget _selectCard(
-    StyleTokens tokens, {
-    required String title,
-    required String subtitle,
-    required bool active,
-    required Widget visual,
-    required VoidCallback onTap,
-  }) {
-    return AppCard(
-      onTap: onTap,
-      highlight: active,
-      padding: const EdgeInsets.all(9),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Expanded(child: Center(child: visual)),
-          Row(
-            children: <Widget>[
-              Text(
-                title,
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-              if (active) ...<Widget>[
-                const SizedBox(width: 3),
-                Icon(Icons.check_circle, size: 12, color: tokens.primary),
-              ],
-            ],
-          ),
-          const SizedBox(height: 1),
-          Text(
-            subtitle,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 9, color: tokens.textSecondary),
-          ),
-        ],
-      ),
-    );
-  }
+class _OnboardingLegalLink extends StatelessWidget {
+  const _OnboardingLegalLink({
+    required this.tokens,
+    required this.label,
+    required this.onTap,
+  });
 
-  Widget _unknownCard(
-    StyleTokens tokens,
-    String label,
-    bool active,
-    VoidCallback onTap,
-  ) {
-    return AppCard(
-      onTap: onTap,
-      highlight: active,
-      padding: const EdgeInsets.all(10),
-      child: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: <Widget>[
-            Icon(
-              Icons.help_outline,
-              size: 26,
-              color: active ? tokens.primary : tokens.textSecondary,
+  final StyleTokens tokens;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      link: true,
+      label: '查看$label',
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(6),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w800,
+              color: tokens.primary,
+              decoration: TextDecoration.underline,
+              decorationColor: tokens.primary.withOpacity(.45),
             ),
-            const SizedBox(height: 7),
-            Text(
-              label,
-              style: const TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              '之后再校准',
-              style: TextStyle(fontSize: 9, color: tokens.textSecondary),
-            ),
-          ],
+          ),
         ),
       ),
     );
@@ -747,8 +621,8 @@ class _CheckInCaptureScreenState extends State<CheckInCaptureScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final AppState state = context.watchAppState;
-    final StyleTokens tokens = tokensFor(state.style);
+    final StyleTokens tokens = tokensFor(context.watchStyle);
+    final AppState state = context.readAppState;
     final Hairstyle? selected =
         _hairstyleId == null ? null : state.hairstyleById(_hairstyleId!);
     return AppScaffold(
@@ -768,101 +642,129 @@ class _CheckInCaptureScreenState extends State<CheckInCaptureScreen> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
         children: <Widget>[
-          GestureDetector(
-            onTap: _imagePath == null
-                ? () => _pickImage(ImageSource.camera)
-                : null,
-            child: Container(
-              height: 236,
+          Semantics(
+            button: _imagePath == null,
+            label: _imagePath == null ? '拍摄或选择今天的发型照片' : '已选择的打卡照片',
+            child: Material(
+              color: Colors.transparent,
+              borderRadius: BorderRadius.circular(tokens.radiusLg),
               clipBehavior: Clip.antiAlias,
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: <Color>[tokens.surfaceMuted, tokens.surface],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
+              child: Ink(
+                height: 236,
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: <Color>[tokens.surfaceMuted, tokens.surface],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                  border: Border.all(color: tokens.outline),
                 ),
-                borderRadius: BorderRadius.circular(tokens.radiusLg),
-                border: Border.all(color: tokens.outline),
-              ),
-              child: _imagePath == null
-                  ? Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: <Widget>[
-                        Container(
-                          width: 56,
-                          height: 56,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: tokens.tintFill,
-                            shape: BoxShape.circle,
-                          ),
-                          child: Icon(
-                            Icons.photo_camera_outlined,
-                            size: 23,
-                            color: tokens.primary,
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        const Text(
-                          '记录今天的发型成果',
-                          style: TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          '正面、侧面各拍一张，回看时更好对比',
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: tokens.textSecondary,
-                          ),
-                        ),
-                      ],
-                    )
-                  : Stack(
-                      fit: StackFit.expand,
-                      children: <Widget>[
-                        Image.file(File(_imagePath!), fit: BoxFit.cover),
-                        Positioned(
-                          right: 10,
-                          bottom: 10,
-                          child: GestureDetector(
-                            onTap: () => _pickImage(ImageSource.camera),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 11,
-                                vertical: 6,
-                              ),
+                child: InkWell(
+                  onTap: _imagePath == null
+                      ? () => _pickImage(ImageSource.camera)
+                      : null,
+                  child: _imagePath == null
+                      ? Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: <Widget>[
+                            Container(
+                              width: 56,
+                              height: 56,
+                              alignment: Alignment.center,
                               decoration: BoxDecoration(
-                                color: Colors.black.withOpacity(.42),
-                                borderRadius: BorderRadius.circular(999),
-                                border: Border.all(color: Colors.white24),
+                                color: tokens.tintFill,
+                                shape: BoxShape.circle,
                               ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: const <Widget>[
-                                  Icon(
-                                    Icons.refresh_rounded,
-                                    size: 14,
-                                    color: Colors.white,
-                                  ),
-                                  SizedBox(width: 4),
-                                  Text(
-                                    '重拍',
-                                    style: TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                ],
+                              child: Icon(
+                                Icons.photo_camera_outlined,
+                                size: 23,
+                                color: tokens.primary,
                               ),
                             ),
-                          ),
+                            const SizedBox(height: 12),
+                            const Text(
+                              '记录今天的发型成果',
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              '正面、侧面各拍一张，回看时更好对比',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: tokens.textSecondary,
+                              ),
+                            ),
+                          ],
+                        )
+                      : Stack(
+                          fit: StackFit.expand,
+                          children: <Widget>[
+                            Image.file(
+                              File(_imagePath!),
+                              fit: BoxFit.cover,
+                              cacheWidth: (MediaQuery.of(context).size.width *
+                                      MediaQuery.of(context).devicePixelRatio)
+                                  .round()
+                                  .clamp(320, 1280),
+                              gaplessPlayback: true,
+                              excludeFromSemantics: true,
+                            ),
+                            Positioned(
+                              right: 8,
+                              bottom: 8,
+                              child: Semantics(
+                                button: true,
+                                label: '重新拍摄',
+                                child: Material(
+                                  color: Colors.black.withOpacity(.5),
+                                  shape: const StadiumBorder(),
+                                  clipBehavior: Clip.antiAlias,
+                                  child: InkWell(
+                                    onTap: () =>
+                                        _pickImage(ImageSource.camera),
+                                    child: ConstrainedBox(
+                                      constraints: const BoxConstraints(
+                                        minHeight: 44,
+                                        minWidth: 44,
+                                      ),
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 14,
+                                        ),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          mainAxisAlignment:
+                                              MainAxisAlignment.center,
+                                          children: const <Widget>[
+                                            Icon(
+                                              Icons.refresh_rounded,
+                                              size: 16,
+                                              color: Colors.white,
+                                            ),
+                                            SizedBox(width: 4),
+                                            Text(
+                                              '重拍',
+                                              style: TextStyle(
+                                                color: Colors.white,
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                      ],
-                    ),
+                ),
+              ),
             ),
           ),
           const SizedBox(height: 10),
@@ -970,24 +872,38 @@ class _CheckInCaptureScreenState extends State<CheckInCaptureScreen> {
           ),
           const SizedBox(height: 10),
           AppCard(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
             child: Row(
               children: <Widget>[
                 for (int index = 1; index <= 5; index++)
                   Expanded(
-                    child: InkResponse(
-                      onTap: () => setState(() => _rating = index),
-                      radius: 26,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 6),
-                        child: Icon(
-                          index <= _rating
-                              ? Icons.star_rounded
-                              : Icons.star_border_rounded,
-                          size: 27,
-                          color: index <= _rating
-                              ? tokens.accent
-                              : tokens.outline,
+                    child: Semantics(
+                      button: true,
+                      selected: index <= _rating,
+                      label: '$index 星',
+                      child: ExcludeSemantics(
+                        child: InkResponse(
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            setState(() => _rating = index);
+                          },
+                          radius: 26,
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(
+                              minHeight: AppSizes.minTouchTarget,
+                            ),
+                            child: Center(
+                              child: Icon(
+                                index <= _rating
+                                    ? Icons.star_rounded
+                                    : Icons.star_border_rounded,
+                                size: 27,
+                                color: index <= _rating
+                                    ? tokens.accent
+                                    : tokens.outline,
+                              ),
+                            ),
+                          ),
                         ),
                       ),
                     ),
@@ -1092,28 +1008,36 @@ class CheckInCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final AppState state = context.watchAppState;
-    final StyleTokens tokens = tokensFor(state.style);
-    final Hairstyle? hairstyle = state.hairstyleById(checkIn.hairstyleId);
+    final StyleTokens tokens = tokensFor(context.watchStyle);
+    final Hairstyle? hairstyle = context.select<AppState, Hairstyle?>(
+      (AppState state) => state.hairstyleById(checkIn.hairstyleId),
+    );
     final bool hasBarberInfo =
         checkIn.barberShop.isNotEmpty || checkIn.barberName.isNotEmpty;
-    return AppCard(
-      onTap: onTap,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          if (checkIn.imagePath != null &&
-              File(checkIn.imagePath!).existsSync())
-            ClipRRect(
-              borderRadius: BorderRadius.circular(tokens.radius),
-              child: Image.file(
-                File(checkIn.imagePath!),
-                width: double.infinity,
-                height: 160,
-                fit: BoxFit.cover,
+    final double dpr = MediaQuery.of(context).devicePixelRatio;
+    final int imageCacheWidth =
+        (MediaQuery.of(context).size.width * dpr).round().clamp(320, 1280);
+    return RepaintBoundary(
+      child: AppCard(
+        onTap: onTap,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            if (checkIn.imagePath != null &&
+                File(checkIn.imagePath!).existsSync())
+              ClipRRect(
+                borderRadius: BorderRadius.circular(tokens.radius),
+                child: Image.file(
+                  File(checkIn.imagePath!),
+                  width: double.infinity,
+                  height: 160,
+                  fit: BoxFit.cover,
+                  cacheWidth: imageCacheWidth,
+                  gaplessPlayback: true,
+                  excludeFromSemantics: true,
+                ),
               ),
-            ),
-          const SizedBox(height: 10),
+            const SizedBox(height: 10),
           Row(
             children: <Widget>[
               Expanded(
@@ -1152,7 +1076,7 @@ class CheckInCard extends StatelessWidget {
                     '常剪',
                     style: TextStyle(
                       color: tokens.onPrimary,
-                      fontSize: 10,
+                      fontSize: 11,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -1203,7 +1127,8 @@ class CheckInCard extends StatelessWidget {
               padding: const EdgeInsets.only(top: 8),
               child: Text(checkIn.note, style: const TextStyle(height: 1.4)),
             ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -1403,10 +1328,9 @@ class _CheckInEditScreenState extends State<CheckInEditScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final AppState state = context.watchAppState;
-    final StyleTokens tokens = tokensFor(state.style);
+    final StyleTokens tokens = tokensFor(context.watchStyle);
     final Hairstyle? hairstyle =
-        state.hairstyleById(widget.checkIn.hairstyleId);
+        context.readAppState.hairstyleById(widget.checkIn.hairstyleId);
     final String? imagePath = _newImagePath ?? widget.checkIn.imagePath;
     return AppScaffold(
       title: '编辑打卡',
@@ -1428,6 +1352,19 @@ class _CheckInEditScreenState extends State<CheckInEditScreen> {
                       width: double.infinity,
                       height: 200,
                       fit: BoxFit.cover,
+                      // 按显示宽度解码，避免把整张原图按全分辨率载入内存。
+                      cacheWidth: (MediaQuery.of(context).size.width *
+                              MediaQuery.of(context).devicePixelRatio)
+                          .round()
+                          .clamp(320, 1280),
+                      gaplessPlayback: true,
+                      excludeFromSemantics: true,
+                      errorBuilder: (_, __, ___) => Center(
+                        child: Text(
+                          '照片无法读取',
+                          style: TextStyle(color: tokens.textSecondary),
+                        ),
+                      ),
                     ),
                   )
                 : Center(
@@ -1492,6 +1429,7 @@ class _CheckInEditScreenState extends State<CheckInEditScreen> {
               const Spacer(),
               for (int index = 1; index <= 5; index++)
                 IconButton(
+                  tooltip: '$index 星',
                   onPressed: () => setState(() => _rating = index),
                   icon: Icon(
                     index <= _rating ? Icons.star : Icons.star_border,

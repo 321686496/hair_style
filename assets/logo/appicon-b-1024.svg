@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" fill="none">
+  <!-- 方向 B · App 图标瓦片（1024px） -->
+  <rect width="1024" height="1024" rx="224" fill="#F4F1EB"/>
+  <path d="M688 233C594 233 523 280 486 341C439 417 434 501 445 572C455 650 437 718 392 760C432 780 476 782 508 760C528 808 571 834 629 834" stroke="#101418" stroke-width="69" stroke-linecap="round"/>
+  <path d="M375 754C491 744 586 664 623 544C658 430 633 335 550 280" stroke="#1F7A5C" stroke-width="64" stroke-linecap="round"/>
+  <circle cx="550" cy="280" r="85" fill="#1F7A5C"/>
+</svg>

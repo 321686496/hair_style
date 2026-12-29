@@ -1,0 +1,50 @@
+name: Flutter CI
+
+# 每次 push / PR 做静态检查与单元测试，避免把明显问题带到 iOS 发布流程
+on:
+  push:
+    branches: [master, main]
+    paths-ignore:
+      - "**.md"
+      - "documents/**"
+      - "deliverables/**"
+  pull_request:
+    branches: [master, main]
+    paths-ignore:
+      - "**.md"
+      - "documents/**"
+      - "deliverables/**"
+
+concurrency:
+  group: flutter-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analyze-test:
+    name: Analyze & Test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: app
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # 与 iOS 发布流水线保持同一 Flutter 版本
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.7.12"
+          channel: stable
+          cache: true
+
+      - name: Get dependencies
+        run: flutter pub get
+
+      - name: Analyze
+        run: flutter analyze
+
+      - name: Test
+        run: flutter test --no-pub
