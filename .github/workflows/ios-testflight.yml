@@ -1,28 +1,25 @@
 name: iOS TestFlight
 
-# 触发方式：
-#   1) 推送 v* 标签（如 v1.0.1）→ 自动构建并上传 TestFlight
-#   2) 在 Actions 页面手动触发（可指定 build number）
+# v* 标签自动签名并上传；手动运行也可只编译或只签名导出 IPA。
 on:
   push:
     tags:
       - "v*"
   workflow_dispatch:
     inputs:
+      sign:
+        description: "签名并导出 IPA；关闭后仅验证编译，无需 Secrets"
+        type: boolean
+        default: true
+      upload_to_testflight:
+        description: "签名后上传 TestFlight（仅 sign=true 时有效）"
+        type: boolean
+        default: true
       build_number:
-        description: "Build number（CFBundleVersion，留空则用 pubspec 中的 +N）"
-        required: false
+        description: "可选：覆盖构建号，留空用本次工作流运行编号"
+        type: string
         default: ""
-      skip_waiting:
-        description: "上传后不等待 TestFlight 处理完成"
-        required: false
-        default: "false"
-        type: choice
-        options:
-          - "false"
-          - "true"
 
-# 同一分支/标签只保留一个发布任务，避免并发上传导致 build number 冲突
 concurrency:
   group: ios-testflight-${{ github.ref }}
   cancel-in-progress: false
@@ -30,25 +27,33 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  BUNDLE_ID: com.styletrace.styletrace
+  TOOLCHAINS: com.apple.dt.toolchain.XcodeDefault
+
 jobs:
   build-and-upload:
     name: Build & Upload to TestFlight
-    # macos-14 镜像已于 2026-11-02 退役；macos-15-intel = Intel，预装 Xcode 16
-    # arm64 macOS runner 高峰期排队严重，改用 Intel 镜像提高分配成功率
-    runs-on: macos-15-intel
+    runs-on: macos-26
     timeout-minutes: 60
-
     defaults:
       run:
-        # Flutter 工程根目录
+        shell: bash
         working-directory: app
-
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
-      # Flutter 3.7.12 是 Dart 2.19 时代的版本，与 pubspec 的 sdk: '>=2.19.6 <3.0.0' 匹配。
-      # 若后续升级到 Flutter 3.24+（Dart 3.x），需同步改 pubspec 的 sdk 约束与这里的版本号。
+      - name: Check Xcode and iOS SDK
+        run: |
+          xcodebuild -version
+          sdk_version=$(xcrun --sdk iphoneos --show-sdk-version)
+          echo "iOS SDK: $sdk_version"
+          if (( ${sdk_version%%.*} < 26 )); then
+            echo "::error::App Store Connect 要求 iOS 26 或更新的 SDK"
+            exit 1
+          fi
+
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
@@ -56,100 +61,285 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Flutter version info
-        run: flutter --version
-
-      - name: Setup Ruby (fastlane)
-        uses: ruby/setup-ruby@v1
-        with:
-          ruby-version: "3.2"
-          bundler-cache: false
-
-      - name: Install fastlane
-        run: gem install fastlane --no-document
-
-      # iOS 构建依赖 CocoaPods；macOS runner 自带 pod，这里确保版本可用
-      - name: Ensure CocoaPods
-        run: |
-          if ! command -v pod >/dev/null 2>&1; then
-            gem install cocoapods --no-document
-          fi
-          pod --version
-
-      # Flutter 依赖（含 image_picker_ohos 的 git 依赖，pub get 会解析但不会影响 iOS 构建）
       - name: Get dependencies
-        run: flutter pub get
-
-      # 解析构建号：手动触发可用 inputs.build_number 覆盖；tag 触发时用 tag 里的数字作为 build number
-      - name: Resolve build number
-        id: version
-        shell: bash
-        env:
-          INPUT_BUILD_NUMBER: ${{ github.event.inputs.build_number }}
         run: |
-          set -euo pipefail
-          PUBSPEC_VERSION=$(grep -E '^version:' pubspec.yaml | head -1 | sed -E 's/^version:[[:space:]]*//')
-          BUILD_NAME="${PUBSPEC_VERSION%%+*}"
-          BUILD_NUMBER="${PUBSPEC_VERSION##*+}"
+          flutter --version
+          pod --version
+          flutter pub get
 
-          if [ -n "$INPUT_BUILD_NUMBER" ]; then
-            BUILD_NUMBER="$INPUT_BUILD_NUMBER"
-          elif [ "${GITHUB_REF_TYPE}" = "tag" ]; then
-            # tag 形如 v1.2.3 或 v1.2.3+4
-            TAG="${GITHUB_REF_NAME#v}"
-            if [[ "$TAG" == *"+"* ]]; then
-              BUILD_NAME="${TAG%%+*}"
-              BUILD_NUMBER="${TAG##*+}"
-            else
-              BUILD_NAME="$TAG"
-              # 没有显式 build number 时用时间戳，保证每次上传都递增
-              BUILD_NUMBER="$(date +%Y%m%d%H%M)"
+      - name: Resolve version
+        id: version
+        env:
+          INPUT_BUILD_NUMBER: ${{ inputs.build_number }}
+        run: |
+          pubspec_version=$(awk '/^version:/ { print $2; exit }' pubspec.yaml)
+          build_name=${pubspec_version%%+*}
+          build_number=${INPUT_BUILD_NUMBER:-$GITHUB_RUN_NUMBER}
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            tag=${GITHUB_REF_NAME#v}
+            build_name=${tag%%+*}
+            if [[ "$tag" == *+* && -z "$INPUT_BUILD_NUMBER" ]]; then
+              build_number=${tag#*+}
             fi
           fi
+          if [[ ! "$build_name" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ || ! "$build_number" =~ ^[1-9][0-9]*(\.[0-9]+){0,2}$ ]]; then
+            echo "::error::版本须为 X.Y.Z，构建号须为以正整数开头的一至三段数字"
+            exit 1
+          fi
+          printf 'build_name=%s\nbuild_number=%s\n' "$build_name" "$build_number" >> "$GITHUB_OUTPUT"
+          echo "Build: $build_name ($build_number)"
 
-          echo "build_name=$BUILD_NAME" >> "$GITHUB_OUTPUT"
-          echo "build_number=$BUILD_NUMBER" >> "$GITHUB_OUTPUT"
-          echo "==> 版本: $BUILD_NAME ($BUILD_NUMBER)"
-
-      # 生成 Flutter 的 Generated.xcconfig（写入 FLUTTER_BUILD_NAME / FLUTTER_BUILD_NUMBER）
-      - name: Flutter build iOS (no codesign)
-        run: |
-          flutter build ios --release --no-codesign \
-            --build-name="${{ steps.version.outputs.build_name }}" \
-            --build-number="${{ steps.version.outputs.build_number }}"
-
-      # fastlane 接管签名并上传 TestFlight
-      # SIGNING_MODE=secrets：证书从 Secrets 注入，不需要证书仓库
-      # （如需改用 fastlane match 证书仓库，把 SIGNING_MODE 改成 match 并配置 MATCH_* 变量）
-      - name: Fastlane beta (sign + upload)
-        working-directory: app/ios
+      - name: Prepare temporary keychain and signing identity
+        if: github.event_name == 'push' || inputs.sign
         env:
-          SIGNING_MODE: secrets
-          APP_STORE_CONNECT_API_KEY_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_KEY_ID }}
-          APP_STORE_CONNECT_API_KEY_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ISSUER_ID }}
-          APP_STORE_CONNECT_API_KEY_KEY_CONTENT: ${{ secrets.APP_STORE_CONNECT_API_KEY_KEY_CONTENT }}
-          APP_STORE_CONNECT_API_KEY_KEY_CONTENT_BASE64: "true"
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           IOS_DIST_P12_BASE64: ${{ secrets.IOS_DIST_P12_BASE64 }}
           IOS_DIST_P12_PASSWORD: ${{ secrets.IOS_DIST_P12_PASSWORD }}
-          IOS_APPSTORE_PROFILE_BASE64: ${{ secrets.IOS_APPSTORE_PROFILE_BASE64 }}
-          IOS_KEYCHAIN_PASSWORD: ${{ secrets.IOS_KEYCHAIN_PASSWORD }}
-          MATCH_GIT_URL: ${{ secrets.MATCH_GIT_URL }}
-          MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
-          MATCH_GIT_BASIC_AUTHORIZATION: ${{ secrets.MATCH_GIT_BASIC_AUTHORIZATION }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
         run: |
-          fastlane beta skip_waiting:${{ github.event.inputs.skip_waiting || 'false' }}
+          : "${IOS_DIST_P12_BASE64:?缺少 IOS_DIST_P12_BASE64}"
+          umask 077
+          cert_path="$RUNNER_TEMP/styletrace-signing.p12"
+          trap 'rm -f "$cert_path"' EXIT
+          printf '%s' "$IOS_DIST_P12_BASE64" | base64 --decode > "$cert_path"
 
-      # 上传失败时保留日志与 IPA，便于排查
-      - name: Upload artifacts (ipa + logs)
-        if: always()
-        uses: actions/upload-artifact@v4
+          keychain="$RUNNER_TEMP/styletrace-signing.keychain-db"
+          password=$(openssl rand -hex 24)
+          echo "::add-mask::$password"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$cert_path" -k "$keychain" -P "$IOS_DIST_P12_PASSWORD" \
+            -t cert -f pkcs12 -T /usr/bin/codesign -T /usr/bin/security
+          security list-keychains -d user -s "$keychain" "$HOME/Library/Keychains/login.keychain-db"
+          if ! security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" >/dev/null; then
+            echo "::error::设置临时钥匙串的签名权限失败"
+            exit 1
+          fi
+          if ! security find-identity -v -p codesigning "$keychain" | grep -q 'Apple Distribution:'; then
+            echo "::error::未找到有效的 Apple Distribution 签名身份及私钥"
+            exit 1
+          fi
+
+      - name: Install profile and configure Runner Release signing
+        if: github.event_name == 'push' || inputs.sign
+        env:
+          IOS_APPSTORE_PROFILE_BASE64: ${{ secrets.IOS_APPSTORE_PROFILE_BASE64 }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          : "${IOS_APPSTORE_PROFILE_BASE64:?缺少 IOS_APPSTORE_PROFILE_BASE64}"
+          : "${APPLE_TEAM_ID:?缺少 APPLE_TEAM_ID}"
+          umask 077
+          profile="$RUNNER_TEMP/styletrace.mobileprovision"
+          decoded="$RUNNER_TEMP/styletrace-profile.plist"
+          trap 'rm -f "$profile" "$decoded"' EXIT
+          printf '%s' "$IOS_APPSTORE_PROFILE_BASE64" | base64 --decode > "$profile"
+          security cms -D -i "$profile" -o "$decoded"
+
+          python3 - "$profile" "$decoded" <<'PY'
+          import datetime
+          import os
+          from pathlib import Path
+          import plistlib
+          import re
+          import shutil
+          import sys
+          from uuid import UUID
+
+          profile, decoded = map(Path, sys.argv[1:])
+          with decoded.open('rb') as stream:
+              metadata = plistlib.load(stream)
+          team = os.environ['APPLE_TEAM_ID']
+          bundle = os.environ['BUNDLE_ID']
+          entitlements = metadata.get('Entitlements', {})
+          app_ids = {f'{prefix}.{bundle}' for prefix in metadata.get('ApplicationIdentifierPrefix', [])}
+          if team not in metadata.get('TeamIdentifier', []) or entitlements.get('application-identifier') not in app_ids:
+              raise SystemExit('::error::Provisioning profile 的 Team ID 或 Bundle ID 与本项目不匹配')
+          if 'ProvisionedDevices' in metadata or metadata.get('ProvisionsAllDevices') or entitlements.get('get-task-allow'):
+              raise SystemExit('::error::签名必须使用 App Store 分发用 provisioning profile')
+          if metadata['ExpirationDate'].replace(tzinfo=datetime.timezone.utc) <= datetime.datetime.now(datetime.timezone.utc):
+              raise SystemExit('::error::Provisioning profile 已过期')
+          try:
+              uuid = str(UUID(metadata.get('UUID', ''))).upper()
+          except ValueError:
+              raise SystemExit('::error::Provisioning profile UUID 无效') from None
+
+          project = Path('ios/Runner.xcodeproj/project.pbxproj')
+          def configure(match):
+              body = match['body']
+              if f'PRODUCT_BUNDLE_IDENTIFIER = {bundle};' not in body:
+                  return match[0]
+              body = re.sub(r'^\t{4}(?:CODE_SIGN_STYLE|CODE_SIGN_IDENTITY|"CODE_SIGN_IDENTITY\[sdk=iphoneos\*\]"|DEVELOPMENT_TEAM|PROVISIONING_PROFILE_SPECIFIER) = .*;\n', '', body, flags=re.M)
+              settings = {
+                  'CODE_SIGN_STYLE': 'Manual',
+                  '"CODE_SIGN_IDENTITY[sdk=iphoneos*]"': 'Apple Distribution',
+                  'DEVELOPMENT_TEAM': team,
+                  'PROVISIONING_PROFILE_SPECIFIER': uuid,
+              }
+              return match['start'] + body + ''.join(f'\t\t\t\t{k} = "{v}";\n' for k, v in settings.items()) + match['end']
+
+          original = project.read_text(encoding='utf-8')
+          pattern = r'(?P<start>\t{3}buildSettings = \{\n)(?P<body>(?:\t{4}[^\n]*\n)*)(?P<end>\t{3}\};\n\t{3}name = Release;)'
+          updated = re.sub(pattern, configure, original)
+          if updated.count(f'PROVISIONING_PROFILE_SPECIFIER = "{uuid}";') != 1:
+              raise SystemExit('::error::未能唯一定位 Runner Release 签名配置')
+          project.write_text(updated, encoding='utf-8')
+
+          install_dir = Path.home() / 'Library/Developer/Xcode/UserData/Provisioning Profiles'
+          install_dir.mkdir(parents=True, exist_ok=True)
+          shutil.copyfile(profile, install_dir / f'{uuid}.mobileprovision')
+          with (Path(os.environ['RUNNER_TEMP']) / 'styletrace-export.plist').open('wb') as stream:
+              plistlib.dump({
+                  'method': 'app-store-connect',
+                  'destination': 'export',
+                  'teamID': team,
+                  'signingStyle': 'manual',
+                  'signingCertificate': 'Apple Distribution',
+                  'provisioningProfiles': {bundle: uuid},
+                  'uploadSymbols': True,
+              }, stream)
+          print('已安装 App Store provisioning profile 并配置 Runner Release 手动签名')
+          PY
+
+      - name: Build iOS (no codesign)
+        if: github.event_name == 'workflow_dispatch' && !inputs.sign
+        env:
+          BUILD_NAME: ${{ steps.version.outputs.build_name }}
+          BUILD_NUMBER: ${{ steps.version.outputs.build_number }}
+        run: |
+          log="$RUNNER_TEMP/styletrace-ios-build.log"
+          if ! flutter build ios --release --no-codesign -v \
+            --build-name="$BUILD_NAME" --build-number="$BUILD_NUMBER" > "$log" 2>&1; then
+            tail -120 "$log"
+            echo "::error::iOS 无签名编译失败"
+            exit 1
+          fi
+          test -d build/ios/iphoneos/Runner.app
+
+      - name: Archive and export signed IPA
+        id: ipa
+        if: github.event_name == 'push' || inputs.sign
+        env:
+          BUILD_NAME: ${{ steps.version.outputs.build_name }}
+          BUILD_NUMBER: ${{ steps.version.outputs.build_number }}
+        run: |
+          options="$RUNNER_TEMP/styletrace-export.plist"
+          build_log="$RUNNER_TEMP/styletrace-ipa-build.log"
+          export_log="$RUNNER_TEMP/styletrace-xcode-export.log"
+          if ! flutter build ipa --release --verbose \
+            --build-name="$BUILD_NAME" --build-number="$BUILD_NUMBER" \
+            --export-options-plist="$options" > "$build_log" 2>&1; then
+            tail -100 "$build_log"
+          fi
+
+          shopt -s nullglob
+          ipas=(build/ios/ipa/*.ipa)
+          if (( ${#ipas[@]} == 0 )); then
+            archives=(build/ios/archive/*.xcarchive)
+            if (( ${#archives[@]} != 1 )); then
+              tail -120 "$build_log"
+              echo "::error::Flutter 未生成可导出的 Xcode 归档"
+              exit 1
+            fi
+            if ! xcodebuild -exportArchive -archivePath "${archives[0]}" \
+              -exportPath build/ios/ipa -exportOptionsPlist "$options" > "$export_log" 2>&1; then
+              tail -120 "$export_log"
+              echo "::error::Xcode 导出 IPA 失败"
+              exit 1
+            fi
+            ipas=(build/ios/ipa/*.ipa)
+          fi
+          if (( ${#ipas[@]} != 1 )); then
+            echo "::error::预期恰好一个 IPA，实际有 ${#ipas[@]} 个"
+            exit 1
+          fi
+
+          verify_dir=$(mktemp -d "$RUNNER_TEMP/styletrace-verify.XXXXXX")
+          ditto -x -k "${ipas[0]}" "$verify_dir"
+          apps=("$verify_dir"/Payload/*.app)
+          if (( ${#apps[@]} != 1 )); then
+            echo "::error::IPA 中未找到唯一的 app bundle"
+            exit 1
+          fi
+          codesign --verify --deep --strict --verbose=2 "${apps[0]}"
+          for item in "${apps[0]}" "${apps[0]}"/Frameworks/*.framework "${apps[0]}"/Frameworks/*.dylib; do
+            if ! codesign -d --verbose=4 "$item" 2>&1 | grep '^Authority=Apple Distribution:'; then
+              echo "::error::$(basename "$item") 未使用 Apple Distribution 签名"
+              exit 1
+            fi
+          done
+          echo "path=$PWD/${ipas[0]}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload IPA artifact
+        id: upload_ipa
+        if: github.event_name == 'push' || inputs.sign
+        uses: actions/upload-artifact@v6
+        continue-on-error: true
         with:
           name: ios-build-${{ steps.version.outputs.build_number }}
-          path: |
-            app/ios/build/ios/ipa/*.ipa
-            app/ios/fastlane/report.xml
-            app/ios/fastlane/*.log
+          path: ${{ steps.ipa.outputs.path }}
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Retry IPA artifact upload
+        if: steps.upload_ipa.outcome == 'failure'
+        uses: actions/upload-artifact@v6
+        with:
+          name: ios-build-${{ steps.version.outputs.build_number }}
+          path: ${{ steps.ipa.outputs.path }}
+          if-no-files-found: error
+          retention-days: 14
+          overwrite: true
+
+      - name: Upload unsigned app artifact
+        if: github.event_name == 'workflow_dispatch' && !inputs.sign
+        uses: actions/upload-artifact@v6
+        with:
+          name: ios-unsigned-${{ steps.version.outputs.build_number }}
+          path: app/build/ios/iphoneos/Runner.app
+          if-no-files-found: error
           retention-days: 7
+
+      - name: Upload to TestFlight
+        if: github.event_name == 'push' || (inputs.sign && inputs.upload_to_testflight)
+        env:
+          IPA_PATH: ${{ steps.ipa.outputs.path }}
+          ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ISSUER_ID }}
+          ASC_KEY_BASE64: ${{ secrets.APP_STORE_CONNECT_API_KEY_KEY_CONTENT }}
+        run: |
+          : "${ASC_KEY_ID:?缺少 APP_STORE_CONNECT_API_KEY_KEY_ID}"
+          : "${ASC_ISSUER_ID:?缺少 APP_STORE_CONNECT_API_KEY_ISSUER_ID}"
+          : "${ASC_KEY_BASE64:?缺少 APP_STORE_CONNECT_API_KEY_KEY_CONTENT}"
+          umask 077
+          key_dir="$HOME/private_keys"
+          mkdir -p "$key_dir"
+          key_path="$key_dir/AuthKey_${ASC_KEY_ID}.p8"
+          trap 'rm -f "$key_path"' EXIT
+          printf '%s' "$ASC_KEY_BASE64" | base64 --decode > "$key_path"
+          log="$RUNNER_TEMP/styletrace-testflight-upload.log"
+          if xcrun altool --upload-app -f "$IPA_PATH" -t ios \
+            --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID" > "$log" 2>&1; then
+            tail -50 "$log"
+            echo "已提交给 App Store Connect；TestFlight 处理状态请在后台查看。"
+          else
+            status=$?
+            tail -120 "$log"
+            echo "::error::App Store Connect 拒绝上传或上传失败，详见 altool 日志"
+            exit "$status"
+          fi
+
+      - name: Collect build logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: ios-diagnostics-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/styletrace-*.log
           if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Clean up temporary keychain
+        if: always() && (github.event_name == 'push' || inputs.sign)
+        run: |
+          keychain="$RUNNER_TEMP/styletrace-signing.keychain-db"
+          if [[ -f "$keychain" ]]; then
+            security delete-keychain "$keychain"
+          fi
